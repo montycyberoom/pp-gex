@@ -1,0 +1,185 @@
+//@version=6
+indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=150, max_lines_count=150, max_labels_count=150)
+
+// ═════════════ SOURCE / CONVERSION ═════════════
+grpSrc    = "① Source & conversion"
+srcTicker = input.symbol("NASDAQ:NDX", "Options underlying", group=grpSrc, tooltip="Where your GEX levels come from: NDX, QQQ, SPX, SPY...")
+convMode  = input.string("Lock at prev RTH close", "Convert to chart", options=["Lock at prev RTH close", "Lock at RTH open", "Manual offset (pts)", "Same as chart", "Live ratio (moves)"], group=grpSrc, tooltip="Locked modes freeze the conversion so zones never move during the day.\nPrev RTH close = ratio at yesterday's 4:00 PM ET close (best for overnight + day).\nRTH open = ratio at 9:30 AM ET.\nManual offset = level + your own points (e.g. NQ - NDX basis).")
+manualOff = input.float(0.0, "Manual offset (pts)", group=grpSrc)
+
+// ═════════════ AUTO LEVELS (written by the pp-gex bot, do not edit by hand) ═════════════
+AUTO_STAMP = "2026-12-10 08:45 ET"
+AUTO_CW    = 26700.00
+AUTO_PW    = 26000.00
+AUTO_FLIP  = 26411.79
+AUTO_EXTRA = "27500:10, 27100:14, 27000:15, 26700:116, 26425:-12, 26000:-23"
+// ═════════════ END AUTO LEVELS ═════════════
+
+// ═════════════ LEVELS ═════════════
+grpKey    = "② Levels"
+useAuto   = input.bool(true, "Use auto levels (updated by bot)", group=grpKey, tooltip="On = levels refresh by themselves every morning and evening.\nOff = use the manual levels below.")
+mCallWall = input.float(0.0, "Manual Call Wall", group=grpKey)
+mPutWall  = input.float(0.0, "Manual Put Wall", group=grpKey)
+mFlip     = input.float(0.0, "Manual Gamma Flip", group=grpKey)
+mExtra    = input.text_area("", "Manual extra strikes  (strike:GEX in $M)", group=grpKey, tooltip="One per line or comma separated.\n+ = call gamma, - = put gamma.\nExample:\n26800:1200\n26600:-850")
+callWall  = useAuto ? AUTO_CW : mCallWall
+putWall   = useAuto ? AUTO_PW : mPutWall
+zeroGamma = useAuto ? AUTO_FLIP : mFlip
+extraTxt  = useAuto ? AUTO_EXTRA : mExtra
+
+// ═════════════ STYLE ═════════════
+grpSty    = "③ Style"
+posCol    = input.color(color.rgb(41, 151, 255), "Call / positive γ", group=grpSty)
+negCol    = input.color(color.rgb(255, 145, 30), "Put / negative γ", group=grpSty)
+flipCol   = input.color(color.rgb(210, 210, 220), "Gamma flip", group=grpSty)
+cfCol     = input.color(color.rgb(190, 120, 255), "Confluence", group=grpSty)
+keyH      = input.float(6.0, "Key zone height (chart pts)", minval=0.25, group=grpSty)
+extraH    = input.float(4.0, "Extra zone max height (chart pts)", minval=0.25, group=grpSty)
+mergeDist = input.float(20.0, "Merge levels closer than (chart pts)", minval=0, group=grpSty)
+padBars   = input.int(25, "Zone extends right (bars)", minval=0, maxval=400, group=grpSty)
+lblOff    = input.int(2, "Label distance from last bar (bars)", minval=0, maxval=100, group=grpSty)
+lblMode   = input.string("Compact", "Label text", options=["Compact", "Full"], group=grpSty, tooltip="Compact = name + chart price.\nFull = name + strike → chart price.")
+showMid   = input.bool(true, "Exact-price line inside key zones", group=grpSty)
+showBg    = input.bool(false, "Tint background by gamma regime", group=grpSty)
+showTbl   = input.bool(true, "Show dashboard", group=grpSty)
+tblPos    = input.string("Top right", "Dashboard position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group=grpSty)
+
+// ═════════════ LOCKED CONVERSION ═════════════
+// Ratio is always measured on 1-minute bars so zones sit at the same price on every chart timeframe
+ratioCalc() =>
+    float s  = request.security(srcTicker, timeframe.period, close)
+    float lr = close / s
+    bool rth      = not na(time(timeframe.period, "0930-1600", "America/New_York"))
+    bool endRth   = rth[1] and not rth
+    bool startRth = rth and not rth[1]
+    var float lk = na
+    var int   lt = na
+    if convMode == "Lock at prev RTH close" and endRth and not na(lr[1])
+        lk := lr[1]
+        lt := time[1]
+    if convMode == "Lock at RTH open" and startRth and not na(lr)
+        lk := lr
+        lt := time
+    [lr, lk, lt]
+
+[liveRat, lockRat, lockTime] = request.security(syminfo.tickerid, "1", ratioCalc())
+
+useRat = convMode == "Live ratio (moves)" ? liveRat : nz(lockRat, liveRat)
+conv(float x) =>
+    convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x + manualOff : x * useRat
+
+// ═════════════ TIME ANCHORS (fixed left edge = session start) ═════════════
+var int dayStart = na
+if ta.change(time("D")) != 0
+    dayStart := time
+leftT  = nz(dayStart, time)
+rightT = time + padBars * timeframe.in_seconds() * 1000
+
+// ═════════════ HELPERS ═════════════
+fmtG(float g) =>
+    math.abs(g) >= 1000 ? (g > 0 ? "+" : "") + str.tostring(g / 1000, "#.##") + "B" : (g > 0 ? "+" : "") + str.tostring(g, "#") + "M"
+
+var box[]  bxs = array.new<box>()
+var line[] lns = array.new<line>()
+var label[] lbs = array.new<label>()
+
+drawZone(float px, float h, color col, string txt, int fillT, bool mid) =>
+    bxs.push(box.new(leftT, px + h / 2, rightT, px - h / 2, xloc=xloc.bar_time, border_color=color.new(col, 25), border_width=1, bgcolor=color.new(col, fillT)))
+    lbs.push(label.new(time + lblOff * timeframe.in_seconds() * 1000, px, txt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#0d1117, 12), textcolor=col, size=size.small, text_font_family=font.family_monospace))
+    if mid
+        lns.push(line.new(leftT, px, rightT, px, xloc=xloc.bar_time, color=color.new(col, 20), width=1, style=line.style_dotted))
+
+// ═════════════ DRAW ═════════════
+if barstate.islast
+    for b in bxs
+        b.delete()
+    bxs.clear()
+    for l in lns
+        l.delete()
+    lns.clear()
+    for lb in lbs
+        lb.delete()
+    lbs.clear()
+
+    // --- merge key levels that sit on top of each other ---
+    float[]  kp = array.new<float>()
+    string[] kn = array.new<string>()
+    color[]  kc = array.new<color>()
+    float[]  ks = array.new<float>()
+    float[]  rawP = array.from(callWall, putWall, zeroGamma)
+    string[] rawN = array.from("CALL WALL", "PUT WALL", "FLIP")
+    color[]  rawC = array.from(posCol, negCol, flipCol)
+    for [i, s] in rawP
+        if s > 0
+            float p = conv(s)
+            int hit = -1
+            for [j, q] in kp
+                if math.abs(q - p) <= mergeDist
+                    hit := j
+            if hit >= 0
+                kn.set(hit, kn.get(hit) + " · " + rawN.get(i))
+                kc.set(hit, cfCol)
+            else
+                kp.push(p)
+                kn.push(rawN.get(i))
+                kc.push(rawC.get(i))
+                ks.push(s)
+
+    // --- extra strikes (drawn first, underneath) ---
+    string cleaned = str.replace_all(str.replace_all(extraTxt, " ", ""), "\n", ",")
+    float[] es = array.new<float>()
+    float[] eg = array.new<float>()
+    float maxAbs = 0.0
+    if str.length(cleaned) > 0
+        for part in str.split(cleaned, ",")
+            kv = str.split(part, ":")
+            if kv.size() == 2
+                float k = str.tonumber(kv.get(0))
+                float g = str.tonumber(kv.get(1))
+                if not na(k) and not na(g)
+                    es.push(k)
+                    eg.push(g)
+                    maxAbs := math.max(maxAbs, math.abs(g))
+    for [i, s] in es
+        float g   = eg.get(i)
+        float rel = maxAbs > 0 ? math.abs(g) / maxAbs : 0.0
+        float p   = conv(s)
+        bool covered = false
+        for q in kp
+            if math.abs(q - p) <= mergeDist
+                covered := true
+        if not covered
+            color c = g >= 0 ? posCol : negCol
+            string t = fmtG(g) + "  " + (lblMode == "Full" and convMode != "Same as chart" ? str.tostring(s, "#,###.##") + " → " : "") + str.tostring(p, "#,###.##")
+            drawZone(p, math.max(0.5, extraH * (0.4 + 0.6 * rel)), c, t, math.round(92 - 14 * rel), false)
+
+    // --- key zones on top ---
+    for [i, p] in kp
+        string t = kn.get(i) + "  " + (lblMode == "Full" and convMode != "Same as chart" ? str.tostring(ks.get(i), "#,###.##") + " → " : "") + str.tostring(p, "#,###.##")
+        drawZone(p, keyH, kc.get(i), t, 80, showMid)
+
+// ═════════════ REGIME ═════════════
+flipPx   = zeroGamma > 0 ? conv(zeroGamma) : na
+distFlip = close - flipPx
+atFlip   = math.abs(distFlip) <= keyH / 2
+posGamma = distFlip > 0
+regCol   = na(flipPx) ? color.gray : atFlip ? flipCol : posGamma ? posCol : negCol
+bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(regCol, 94) : na)
+
+// ═════════════ DASHBOARD ═════════════
+pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
+var table tbl = table.new(pos, 2, 5, bgcolor=color.new(#0d1117, 10), frame_color=color.new(#30363d, 0), frame_width=1, border_color=color.new(#30363d, 0), border_width=1)
+if showTbl and barstate.islast
+    string regTxt = na(flipPx) ? "Set gamma flip" : atFlip ? "AT FLIP · neutral" : posGamma ? "POSITIVE γ · chop/fade" : "NEGATIVE γ · trend/fast"
+    string srcName = syminfo.ticker(srcTicker)
+    string convTxt = convMode == "Same as chart" ? "none" : convMode == "Manual offset (pts)" ? (manualOff >= 0 ? "+" : "") + str.tostring(manualOff) + " pts" : "×" + str.tostring(useRat, "#.#####") + (convMode == "Live ratio (moves)" ? " live" : na(lockRat) ? " (waiting for lock)" : " locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York"))
+    tbl.cell(0, 0, "PP GEX", text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(posCol, 55))
+    tbl.cell(1, 0, srcName + " → " + syminfo.ticker, text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(negCol, 55), text_halign=text.align_right)
+    tbl.cell(0, 1, "Regime", text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
+    tbl.cell(1, 1, regTxt, text_color=regCol, text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
+    tbl.cell(0, 2, "To flip", text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
+    tbl.cell(1, 2, na(flipPx) ? "—" : (distFlip > 0 ? "+" : "") + str.tostring(distFlip, format.mintick) + " pts", text_color=regCol, text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
+    tbl.cell(0, 3, "Convert", text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
+    tbl.cell(1, 3, convTxt, text_color=color.new(color.white, 10), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
+    tbl.cell(0, 4, "Levels", text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
+    tbl.cell(1, 4, useAuto ? "auto · " + AUTO_STAMP : "manual", text_color=color.new(color.white, 10), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)

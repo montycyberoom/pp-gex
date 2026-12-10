@@ -1,0 +1,37 @@
+name: GEX levels
+
+on:
+  schedule:
+    # Times are UTC. Eastern Standard Time = UTC-5 (Nov–Mar); add nothing until DST in March.
+    - cron: "45 13 * * 1-5"   # 8:45 AM ET, Mon–Fri  (New York session)
+    - cron: "15 23 * * 0-4"   # 6:15 PM ET, Sun–Thu  (Globex/Asia session)
+  workflow_dispatch: {}       # "Run workflow" button for a manual run
+
+permissions:
+  contents: write
+
+jobs:
+  levels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install yfinance pandas numpy
+
+      - name: Calculate GEX levels
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python pp_gex.py "^NDX" 7 --auto
+
+      - name: Save results
+        run: |
+          git config user.name "pp-gex-bot"
+          git config user.email "pp-gex-bot@users.noreply.github.com"
+          git add levels.json PP_GEX_Zones.pine
+          git diff --cached --quiet || git commit -m "GEX levels $(TZ=America/New_York date '+%Y-%m-%d %H:%M ET')"
+          git push
