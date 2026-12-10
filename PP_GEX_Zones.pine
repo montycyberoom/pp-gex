@@ -8,11 +8,11 @@ convMode  = input.string("Lock at prev RTH close", "Convert to chart", options=[
 manualOff = input.float(0.0, "Manual offset (pts)", group=grpSrc)
 
 // ═════════════ AUTO LEVELS (written by the pp-gex bot, do not edit by hand) ═════════════
-AUTO_STAMP = "2026-12-10 14:08 ET"
+AUTO_STAMP = "2026-12-10 18:37 ET"
 AUTO_CW    = 26700.00
-AUTO_PW    = 26100.00
-AUTO_FLIP  = 26411.56
-AUTO_EXTRA = "26700:84, 26425:-10, 26400:-9, 26300:-7, 26250:-16, 26200:-11, 26100:-62, 26000:-46, 25900:-13, 25800:-10, 25500:-12, 25000:-10"
+AUTO_PW    = 26000.00
+AUTO_FLIP  = 26318.50
+AUTO_EXTRA = "26700:40, 26425:-8, 26400:-7, 26250:-21, 26200:-10, 26000:-33, 25900:-15, 25800:-14, 25600:-9, 25500:-17, 25000:-11, 24600:-8"
 // ═════════════ END AUTO LEVELS ═════════════
 
 // ═════════════ LEVELS ═════════════
