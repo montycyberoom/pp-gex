@@ -4,6 +4,7 @@ on:
   schedule:
     # Times are UTC. Eastern Standard Time = UTC-5 (Nov–Mar); add nothing until DST in March.
     - cron: "45 13 * * 1-5"   # 8:45 AM ET, Mon–Fri  (New York session)
+    - cron: "30 17 * * 1-5"   # 12:30 PM ET, Mon–Fri (midday flip refresh)
     - cron: "15 23 * * 0-4"   # 6:15 PM ET, Sun–Thu  (Globex/Asia session)
   workflow_dispatch: {}       # "Run workflow" button for a manual run
 
