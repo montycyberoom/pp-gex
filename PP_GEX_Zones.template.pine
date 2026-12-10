@@ -29,10 +29,10 @@ extraTxt  = useAuto ? AUTO_EXTRA : mExtra
 
 // ═════════════ STYLE ═════════════
 grpSty    = "③ Style"
-posCol    = input.color(color.rgb(41, 151, 255), "Call / positive γ", group=grpSty)
-negCol    = input.color(color.rgb(255, 145, 30), "Put / negative γ", group=grpSty)
-flipCol   = input.color(color.rgb(210, 210, 220), "Gamma flip", group=grpSty)
-cfCol     = input.color(color.rgb(190, 120, 255), "Confluence", group=grpSty)
+posCol    = input.color(#00D4FF, "Call / positive γ", group=grpSty)
+negCol    = input.color(#FF7A00, "Put / negative γ", group=grpSty)
+flipCol   = input.color(#F5F5FF, "Gamma flip", group=grpSty)
+cfCol     = input.color(#C77DFF, "Confluence", group=grpSty)
 keyH      = input.float(6.0, "Key zone height (chart pts)", minval=0.25, group=grpSty)
 extraH    = input.float(4.0, "Extra zone max height (chart pts)", minval=0.25, group=grpSty)
 mergeDist = input.float(20.0, "Merge levels closer than (chart pts)", minval=0, group=grpSty)
@@ -40,6 +40,8 @@ padBars   = input.int(25, "Zone extends right (bars)", minval=0, maxval=400, gro
 lblOff    = input.int(2, "Label distance from last bar (bars)", minval=0, maxval=100, group=grpSty)
 lblMode   = input.string("Compact", "Label text", options=["Compact", "Full"], group=grpSty, tooltip="Compact = name + chart price.\nFull = name + strike → chart price.")
 showMid   = input.bool(true, "Exact-price line inside key zones", group=grpSty)
+showGlow  = input.bool(true, "Neon glow", group=grpSty)
+glowAmt   = input.int(2, "Glow size", minval=1, maxval=4, group=grpSty)
 showBg    = input.bool(false, "Tint background by gamma regime", group=grpSty)
 showTbl   = input.bool(true, "Show dashboard", group=grpSty)
 tblPos    = input.string("Top right", "Dashboard position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group=grpSty)
@@ -83,11 +85,20 @@ var box[]  bxs = array.new<box>()
 var line[] lns = array.new<line>()
 var label[] lbs = array.new<label>()
 
-drawZone(float px, float h, color col, string txt, int fillT, bool mid) =>
-    bxs.push(box.new(leftT, px + h / 2, rightT, px - h / 2, xloc=xloc.bar_time, border_color=color.new(col, 25), border_width=1, bgcolor=color.new(col, fillT)))
-    lbs.push(label.new(time + lblOff * timeframe.in_seconds() * 1000, px, txt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#0d1117, 12), textcolor=col, size=size.small, text_font_family=font.family_monospace))
+drawZone(float px, float h, color col, string txt, float rel, bool mid, bool top) =>
+    // rel = strength 0..1 (GEX size vs the biggest strike); top = biggest strike of the day
+    int   fillT = math.round(86 - 46 * rel)
+    int   bw    = top ? 3 : 1 + math.round(2 * rel)
+    if showGlow
+        float gh = h * (1.0 + 0.7 * glowAmt * (0.4 + rel))
+        bxs.push(box.new(leftT, px + gh / 2, rightT, px - gh / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, math.round(95 - 6 * rel))))
+        if top
+            float gh2 = gh * 1.8
+            bxs.push(box.new(leftT, px + gh2 / 2, rightT, px - gh2 / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, 96)))
+    bxs.push(box.new(leftT, px + h / 2, rightT, px - h / 2, xloc=xloc.bar_time, border_color=color.new(col, top ? 0 : math.round(40 - 35 * rel)), border_width=bw, bgcolor=color.new(col, fillT)))
+    lbs.push(label.new(time + lblOff * timeframe.in_seconds() * 1000, px, (top ? "★ " : "") + txt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 8), textcolor=col, size=top ? size.normal : size.small, text_font_family=font.family_monospace))
     if mid
-        lns.push(line.new(leftT, px, rightT, px, xloc=xloc.bar_time, color=color.new(col, 20), width=1, style=line.style_dotted))
+        lns.push(line.new(leftT, px, rightT, px, xloc=xloc.bar_time, color=color.new(col, 10), width=1, style=line.style_dotted))
 
 // ═════════════ DRAW ═════════════
 if barstate.islast
@@ -101,31 +112,7 @@ if barstate.islast
         lb.delete()
     lbs.clear()
 
-    // --- merge key levels that sit on top of each other ---
-    float[]  kp = array.new<float>()
-    string[] kn = array.new<string>()
-    color[]  kc = array.new<color>()
-    float[]  ks = array.new<float>()
-    float[]  rawP = array.from(callWall, putWall, zeroGamma)
-    string[] rawN = array.from("CALL WALL", "PUT WALL", "FLIP")
-    color[]  rawC = array.from(posCol, negCol, flipCol)
-    for [i, s] in rawP
-        if s > 0
-            float p = conv(s)
-            int hit = -1
-            for [j, q] in kp
-                if math.abs(q - p) <= mergeDist
-                    hit := j
-            if hit >= 0
-                kn.set(hit, kn.get(hit) + " · " + rawN.get(i))
-                kc.set(hit, cfCol)
-            else
-                kp.push(p)
-                kn.push(rawN.get(i))
-                kc.push(rawC.get(i))
-                ks.push(s)
-
-    // --- extra strikes (drawn first, underneath) ---
+    // --- parse strike:GEX list ---
     string cleaned = str.replace_all(str.replace_all(extraTxt, " ", ""), "\n", ",")
     float[] es = array.new<float>()
     float[] eg = array.new<float>()
@@ -140,6 +127,39 @@ if barstate.islast
                     es.push(k)
                     eg.push(g)
                     maxAbs := math.max(maxAbs, math.abs(g))
+
+    // --- merge key levels that sit on top of each other ---
+    float[]  kp = array.new<float>()
+    string[] kn = array.new<string>()
+    color[]  kc = array.new<color>()
+    float[]  kg = array.new<float>()
+    float[]  rawP = array.from(callWall, putWall, zeroGamma)
+    string[] rawN = array.from("CALL WALL", "PUT WALL", "FLIP")
+    color[]  rawC = array.from(posCol, negCol, flipCol)
+    for [i, s] in rawP
+        if s > 0
+            float p = conv(s)
+            // GEX at this strike, if it is in the list
+            float gAt = na
+            for [j, k] in es
+                if math.abs(k - s) < 0.01
+                    gAt := eg.get(j)
+            int hit = -1
+            for [j, q] in kp
+                if math.abs(q - p) <= mergeDist
+                    hit := j
+            if hit >= 0
+                kn.set(hit, kn.get(hit) + " · " + rawN.get(i))
+                kc.set(hit, cfCol)
+                if not na(gAt) and (na(kg.get(hit)) or math.abs(gAt) > math.abs(kg.get(hit)))
+                    kg.set(hit, gAt)
+            else
+                kp.push(p)
+                kn.push(rawN.get(i))
+                kc.push(rawC.get(i))
+                kg.push(gAt)
+
+    // --- extra strikes (drawn first, underneath) ---
     for [i, s] in es
         float g   = eg.get(i)
         float rel = maxAbs > 0 ? math.abs(g) / maxAbs : 0.0
@@ -151,12 +171,14 @@ if barstate.islast
         if not covered
             color c = g >= 0 ? posCol : negCol
             string t = fmtG(g) + "  " + (lblMode == "Full" and convMode != "Same as chart" ? str.tostring(s, "#,###.##") + " → " : "") + str.tostring(p, "#,###.##")
-            drawZone(p, math.max(0.5, extraH * (0.4 + 0.6 * rel)), c, t, math.round(92 - 14 * rel), false)
+            drawZone(p, math.max(0.5, extraH * (0.4 + 0.6 * rel)), c, t, rel, false, rel >= 0.999)
 
     // --- key zones on top ---
     for [i, p] in kp
-        string t = kn.get(i) + "  " + (lblMode == "Full" and convMode != "Same as chart" ? str.tostring(ks.get(i), "#,###.##") + " → " : "") + str.tostring(p, "#,###.##")
-        drawZone(p, keyH, kc.get(i), t, 80, showMid)
+        float g   = kg.get(i)
+        float rel = na(g) or maxAbs == 0 ? 0.5 : math.abs(g) / maxAbs
+        string t = kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##")
+        drawZone(p, keyH * (0.7 + 0.6 * rel), kc.get(i), t, rel, showMid, rel >= 0.999)
 
 // ═════════════ REGIME ═════════════
 flipPx   = zeroGamma > 0 ? conv(zeroGamma) : na
