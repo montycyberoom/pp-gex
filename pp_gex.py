@@ -1,7 +1,10 @@
 """
-PendingPayout GEX Calculator  (NDX + QQQ combined)
-Pulls free option chains from Yahoo Finance for NDX and QQQ, maps QQQ strikes into
-NDX points, groups everything into price buckets and works out gamma exposure (GEX).
+PendingPayout GEX Calculator  (NQ, ES and gold)
+Pulls free option chains from Yahoo Finance and works out gamma exposure (GEX) for
+three markets:
+  * NQ   = NDX + QQQ   (QQQ strikes mapped into NDX points)
+  * ES   = SPX + SPY   (SPY strikes mapped into SPX points)
+  * GOLD = GLD         (levels in GLD dollars; the indicator converts them to GC)
 
 Three sets are produced:
   * ALL   = every expiration within MAX_DAYS
@@ -29,7 +32,13 @@ import yfinance as yf
 
 AUTO = "--auto" in sys.argv
 MAX_DAYS = 30         # window for "All" and "Swing"
-BUCKET = 25.0         # NDX points per bucket when combining NDX + QQQ
+BUCKET = 25.0         # index points per bucket (set per market below)
+ASSETS = {            # key: (index ticker, ETF ticker or None, bucket)
+    "nq": ("^NDX", "QQQ", 25.0),
+    "es": ("^SPX", "SPY", 10.0),
+    "gc": ("GLD", None, 1.0),
+}
+NAMES = {"nq": "NQ · NDX+QQQ", "es": "ES · SPX+SPY", "gc": "GOLD · GLD"}
 RANGE_PCT = 0.08      # strikes within +/- 8% of spot
 TOP_N = 14            # strikes kept for the indicator
 EXT_N = 2             # extenders beyond each wall
@@ -97,7 +106,7 @@ def select(chains, spot, mode):
 def build_set(cn, cq, s_n, s_q, mode):
     dn, en = select(cn, s_n, mode)
     dq, eq = select(cq, s_q, mode)
-    k = s_n / s_q                                   # QQQ -> NDX points
+    k = s_n / s_q if s_q else 1.0                   # ETF -> index points
 
     parts = []
     for df, spot, scale, src in ((dn, s_n, 1.0, "ndx"), (dq, s_q, k, "qqq")):
@@ -212,27 +221,52 @@ def focus_levels(st, zero, swing, spot, em):
     return out[:FOCUS_N]
 
 
-def compute():
-    ndx, qqq = yf.Ticker("^NDX"), yf.Ticker("QQQ")
-    s_n, s_q = spot_of(ndx), spot_of(qqq)
-    cn, cq = fetch_chains(ndx), fetch_chains(qqq)
-    now = datetime.now(ET)
+def compute_asset(key):
+    global BUCKET
+    idx, etf, BUCKET = ASSETS[key]
+    ti = yf.Ticker(idx)
+    s_n = spot_of(ti)
+    cn = fetch_chains(ti)
+    if etf:
+        te = yf.Ticker(etf)
+        s_q, cq = spot_of(te), fetch_chains(te)
+    else:
+        s_q, cq = s_n, []
     em_iv, em_pts = expected_move(cn, cq, s_n, s_q)
     sets = {m: build_set(cn, cq, s_n, s_q, m) for m in ("all", "zero", "swing")}
     for m in sets:
         sets[m]["focus"] = focus_levels(sets[m], sets["zero"], sets["swing"], s_n, em_pts)
     return {
-        "updated_et": now.strftime("%Y-%m-%d %H:%M ET"),
-        "updated_ms": int(now.timestamp() * 1000),
-        "sources": "NDX+QQQ",
-        "ndx_spot": round(s_n, 2),
-        "qqq_spot": round(s_q, 2),
+        "name": NAMES[key],
+        "spot": round(s_n, 2),
+        "etf_spot": round(s_q, 2),
         "bucket": BUCKET,
         "em_iv": em_iv,
         "em_pts": em_pts,
         "all": sets["all"],
         "zero_dte": sets["zero"],
         "swing": sets["swing"],
+    }
+
+
+def compute():
+    now = datetime.now(ET)
+    assets = {}
+    for key in ASSETS:
+        try:
+            assets[key] = compute_asset(key)
+        except Exception as e:                       # one market failing must not stop the others
+            print(f"[{key}] failed: {e}")
+    if "nq" not in assets:
+        raise SystemExit("NQ levels failed; nothing written.")
+    nq = assets["nq"]
+    return {
+        "updated_et": now.strftime("%Y-%m-%d %H:%M ET"),
+        "updated_ms": int(now.timestamp() * 1000),
+        # NQ fields kept at the top level for older readers
+        "ndx_spot": nq["spot"], "qqq_spot": nq["etf_spot"], "em_iv": nq["em_iv"], "em_pts": nq["em_pts"],
+        "all": nq["all"], "zero_dte": nq["zero_dte"], "swing": nq["swing"],
+        "assets": assets,
     }
 
 
@@ -249,40 +283,44 @@ def focus_line(lst):
 
 
 def print_report(lv):
-    print(f"\n=== NDX+QQQ GEX | NDX {lv['ndx_spot']:,.2f} | QQQ {lv['qqq_spot']:.2f} | {lv['updated_et']} ===")
-    print(f"Expected move (1 day, 1 sigma): +/-{lv['em_pts']:,.1f} NDX pts  (ATM IV {lv['em_iv']*100:.1f}%)")
-    for name, key in (("ALL (30 DAYS)", "all"), ("0DTE / NEAREST", "zero_dte"), ("SWING (EX-0DTE)", "swing")):
-        st = lv[key]
-        print(f"\n[{name}]  expirations: {', '.join(st['expirations'])}")
-        print(f"  Net GEX {st['total_gex_b']:+.2f}B | Call wall {st['call_wall']:g} | Put wall {st['put_wall']:g} | Flip {st['flip']:,.2f}")
-        for k, n, d in st["strikes"]:
-            print(f"    {k:>8g}  {n:>+6}M  (NDX {d:+}M / QQQ {n - d:+}M)")
-        print(f"  Extenders up: {ext_line(st['ext_up']) or '-'} | down: {ext_line(st['ext_dn']) or '-'}")
-        for i, (k, sc, t) in enumerate(st["focus"], 1):
-            print(f"  FOCUS {i}: {k:g}  score {sc}  [{t}]")
+    for key, A in lv["assets"].items():
+        print(f"\n=== {A['name']} | spot {A['spot']:,.2f} | {lv['updated_et']} ===")
+        print(f"Expected move (1 day, 1 sigma): +/-{A['em_pts']:,.1f} pts  (ATM IV {A['em_iv']*100:.1f}%)")
+        for name, k in (("ALL (30 DAYS)", "all"), ("0DTE / NEAREST", "zero_dte"), ("SWING (EX-0DTE)", "swing")):
+            st = A[k]
+            print(f"\n[{name}]  expirations: {', '.join(st['expirations'][:6])}{' ...' if len(st['expirations']) > 6 else ''}")
+            print(f"  Net GEX {st['total_gex_b']:+.2f}B | Call wall {st['call_wall']:g} | Put wall {st['put_wall']:g} | Flip {st['flip']:,.2f}")
+            for kk, n, d in st["strikes"]:
+                print(f"    {kk:>9g}  {n:>+6}M  (index {d:+}M / ETF {n - d:+}M)")
+            print(f"  Extenders up: {ext_line(st['ext_up']) or '-'} | down: {ext_line(st['ext_dn']) or '-'}")
+            for i, (kk, sc, t) in enumerate(st["focus"], 1):
+                print(f"  FOCUS {i}: {kk:g}  score {sc}  [{t}]")
+
+
+def auto_block(lv):
+    """Pine constants for every market and mode."""
+    out = [f'AUTO_STAMP  = "{lv["updated_et"]}"', f"AUTO_TS     = {lv['updated_ms']}"]
+    empty = {"call_wall": 0, "put_wall": 0, "flip": 0, "total_gex_b": 0, "strikes": [], "ext_up": [],
+             "ext_dn": [], "focus": [], "expirations": []}
+    for key in ASSETS:
+        A = lv["assets"].get(key)
+        P = key.upper()
+        for m, k in (("A", "all"), ("Z", "zero_dte"), ("S", "swing")):
+            st = A[k] if A else empty
+            out += [f"{P}_{m}_CW    = {st['call_wall']:.2f}", f"{P}_{m}_PW    = {st['put_wall']:.2f}",
+                    f"{P}_{m}_FLIP  = {st['flip']:.2f}", f"{P}_{m}_NET   = {st['total_gex_b']:.3f}",
+                    f'{P}_{m}_EXTRA = "{strike_line(st)}"', f'{P}_{m}_EXTU  = "{ext_line(st["ext_up"])}"',
+                    f'{P}_{m}_EXTD  = "{ext_line(st["ext_dn"])}"', f'{P}_{m}_FOCUS = "{focus_line(st["focus"])}"']
+        z = A["zero_dte"]["expirations"] if A else []
+        out += [f'{P}_Z_EXP     = "{z[0] if z else ""}"', f"{P}_EM_PTS    = {(A or {}).get('em_pts', 0):.2f}",
+                f"{P}_OK        = {'true' if A else 'false'}"]
+    return "\n".join(out)
 
 
 def render_pine(lv):
     with open(os.path.join(HERE, "PP_GEX_Zones.template.pine"), encoding="utf-8") as f:
         code = f.read()
-    a, z, w = lv["all"], lv["zero_dte"], lv["swing"]
-    rep = {
-        "{{STAMP}}": lv["updated_et"], "{{TS}}": str(lv["updated_ms"]),
-        "{{A_CW}}": f"{a['call_wall']:.2f}", "{{A_PW}}": f"{a['put_wall']:.2f}",
-        "{{A_FLIP}}": f"{a['flip']:.2f}", "{{A_NET}}": f"{a['total_gex_b']:.3f}", "{{A_EXTRA}}": strike_line(a),
-        "{{Z_CW}}": f"{z['call_wall']:.2f}", "{{Z_PW}}": f"{z['put_wall']:.2f}",
-        "{{Z_FLIP}}": f"{z['flip']:.2f}", "{{Z_NET}}": f"{z['total_gex_b']:.3f}", "{{Z_EXTRA}}": strike_line(z),
-        "{{Z_EXP}}": z["expirations"][0] if z["expirations"] else "",
-        "{{S_CW}}": f"{w['call_wall']:.2f}", "{{S_PW}}": f"{w['put_wall']:.2f}",
-        "{{S_FLIP}}": f"{w['flip']:.2f}", "{{S_NET}}": f"{w['total_gex_b']:.3f}", "{{S_EXTRA}}": strike_line(w),
-        "{{EM_PTS}}": f"{lv['em_pts']:.1f}", "{{EM_IV}}": f"{lv['em_iv']:.4f}",
-    }
-    for pre, st in (("A", a), ("Z", z), ("S", w)):
-        rep[f"{{{{{pre}_EXTU}}}}"] = ext_line(st["ext_up"])
-        rep[f"{{{{{pre}_EXTD}}}}"] = ext_line(st["ext_dn"])
-        rep[f"{{{{{pre}_FOCUS}}}}"] = focus_line(st["focus"])
-    for k, v in rep.items():
-        code = code.replace(k, v)
+    code = code.replace("{{AUTO_BLOCK}}", auto_block(lv))
     with open(os.path.join(HERE, "PP_GEX_Zones.pine"), "w", encoding="utf-8") as f:
         f.write(code)
 
@@ -297,9 +335,12 @@ def post_discord(lv):
         return (f"**{title}** · Net {st['total_gex_b']:+.2f}B · {reg}\n"
                 f"🔵 Call wall **{st['call_wall']:,.0f}** · 🟠 Put wall **{st['put_wall']:,.0f}** · ⚪ Flip **{st['flip']:,.2f}**"
                 + (f"\n🎯 {foc}" if foc else ""))
-    msg = (f"**NDX+QQQ GEX levels** · {lv['updated_et']}\nNDX {lv['ndx_spot']:,.2f} · QQQ {lv['qqq_spot']:.2f} · Exp move ±{lv['em_pts']:,.0f}\n\n"
-           f"{block('0DTE / nearest', lv['zero_dte'])}\n\n{block('Swing (ex-0DTE, 30d)', lv['swing'])}\n\n{block('All (30d)', lv['all'])}\n\n"
-           f"_Market information only, not financial advice._")
+    parts = [f"**GEX levels** · {lv['updated_et']}"]
+    for key, A in lv["assets"].items():
+        parts.append(f"__{A['name']}__ · spot {A['spot']:,.2f} · Exp move ±{A['em_pts']:,.0f}\n"
+                     f"{block('0DTE', A['zero_dte'])}\n{block('All 30d', A['all'])}")
+    parts.append("_Market information only, not financial advice._")
+    msg = "\n\n".join(parts)
     req = urllib.request.Request(url, data=json.dumps({"content": msg[:1990]}).encode(),
                                  headers={"Content-Type": "application/json", "User-Agent": "pp-gex"})
     urllib.request.urlopen(req, timeout=20)
