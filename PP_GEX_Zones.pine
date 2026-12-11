@@ -2,40 +2,95 @@
 indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=300, max_lines_count=200, max_labels_count=200)
 
 // ═════════════ AUTO LEVELS (written by the pp-gex bot, do not edit by hand) ═════════════
-AUTO_STAMP  = "2026-12-10 22:36 ET"
-AUTO_TS     = 1796960194850
-A_CW        = 25850.00
-A_PW        = 26300.00
-A_FLIP      = 26912.76
-A_NET       = -5.888
-A_EXTRA     = "27000:-165:-165, 26700:-166:63, 26500:-305:-31, 26300:-773:-3, 26200:-329:-309, 26075:-527:-1, 26000:-346:-337, 25875:-414:-5, 25850:679:689, 25675:-326:-2, 25475:-554:-3, 25200:-242:-242, 25050:-302:-2, 24650:-240:-1"
-A_EXTU      = "26500:-305, 26700:-166"
-A_EXTD      = "25675:-326, 25475:-554"
-A_FOCUS     = "26300:70:0DTE&SWING/WALL; 25475:64:0DTE&SWING/EM EDGE; 26500:51:0DTE&SWING/EM EDGE"
-Z_CW        = 26700.00
-Z_PW        = 26300.00
-Z_FLIP      = 26769.76
-Z_NET       = -1.937
-Z_EXTRA     = "26500:-132:-3, 26300:-489:-3, 26175:-130:-2, 26075:-158:-1, 26000:-28:-19, 25925:-19:0, 25875:-117:-5, 25750:-133:-3, 25675:-28:-2, 25500:-27:-14, 25475:-240:-3, 25425:-20:-1, 25275:-23:0, 25050:-24:-2"
-Z_EXP       = "2026-12-11"
-Z_EXTU      = ""
-Z_EXTD      = "26075:-158, 25475:-240"
-Z_FOCUS     = "26300:70:0DTE&SWING/WALL; 25500:62:NDX&QQQ/0DTE&SWING/EM EDGE; 25475:55:0DTE&SWING/EM EDGE"
-S_CW        = 25850.00
-S_PW        = 26075.00
-S_FLIP      = 27006.92
-S_NET       = -3.951
-S_EXTRA     = "27000:-167:-169, 26700:-183:-1, 26500:-173:-28, 26300:-284:0, 26200:-316:-305, 26075:-369:-1, 26000:-318:-318, 25875:-297:0, 25850:686:690, 25675:-298:0, 25475:-315:0, 25200:-240:-240, 25050:-278:0, 24650:-235:0"
-S_EXTU      = "26200:-316, 26300:-284"
-S_EXTD      = "25675:-298, 25475:-315"
-S_FOCUS     = "25475:53:0DTE&SWING/EM EDGE; 26075:52:0DTE&SWING/WALL; 25850:50:WALL"
-EM_PTS      = 592.1
-EM_IV       = 0.3618
+AUTO_STAMP  = "2026-12-10 23:01 ET"
+AUTO_TS     = 1796961671275
+NQ_A_CW    = 25850.00
+NQ_A_PW    = 26300.00
+NQ_A_FLIP  = 26912.53
+NQ_A_NET   = -5.907
+NQ_A_EXTRA = "27000:-165:-165, 26700:-167:62, 26500:-305:-31, 26300:-777:-3, 26200:-330:-310, 26075:-529:-1, 26000:-347:-337, 25875:-416:-5, 25850:679:690, 25675:-327:-2, 25475:-555:-3, 25200:-242:-242, 25050:-301:-2, 24650:-240:-1"
+NQ_A_EXTU  = "26500:-305, 26700:-167"
+NQ_A_EXTD  = "25675:-327, 25475:-555"
+NQ_A_FOCUS = "26300:70:0DTE&SWING/WALL; 25475:64:0DTE&SWING/EM EDGE; 26500:51:0DTE&SWING/EM EDGE"
+NQ_Z_CW    = 26700.00
+NQ_Z_PW    = 26300.00
+NQ_Z_FLIP  = 26769.85
+NQ_Z_NET   = -1.951
+NQ_Z_EXTRA = "26500:-132:-3, 26300:-493:-3, 26175:-132:-2, 26075:-160:-1, 26000:-29:-19, 25925:-19:0, 25875:-119:-5, 25750:-135:-3, 25675:-28:-2, 25500:-27:-14, 25475:-240:-3, 25425:-20:-1, 25275:-22:0, 25050:-24:-2"
+NQ_Z_EXTU  = ""
+NQ_Z_EXTD  = "26075:-160, 25475:-240"
+NQ_Z_FOCUS = "26300:70:0DTE&SWING/WALL; 25500:62:NDX&QQQ/0DTE&SWING/EM EDGE; 25475:54:0DTE&SWING/EM EDGE"
+NQ_S_CW    = 25850.00
+NQ_S_PW    = 26075.00
+NQ_S_FLIP  = 27007.41
+NQ_S_NET   = -3.956
+NQ_S_EXTRA = "27000:-167:-169, 26700:-183:-1, 26500:-173:-28, 26300:-284:0, 26200:-316:-305, 26075:-369:-1, 26000:-318:-318, 25875:-297:0, 25850:686:691, 25675:-299:0, 25475:-315:0, 25200:-241:-241, 25050:-278:0, 24650:-235:0"
+NQ_S_EXTU  = "26200:-316, 26300:-284"
+NQ_S_EXTD  = "25675:-299, 25475:-315"
+NQ_S_FOCUS = "25475:53:0DTE&SWING/EM EDGE; 26075:52:0DTE&SWING/WALL; 25850:50:WALL"
+NQ_Z_EXP     = "2026-12-11"
+NQ_EM_PTS    = 592.10
+NQ_OK        = true
+ES_A_CW    = 7400.00
+ES_A_PW    = 7000.00
+ES_A_FLIP  = 7350.71
+ES_A_NET   = -86.277
+ES_A_EXTRA = "7600:-990:-987, 7320:-1017:-1034, 7300:-1125:-1111, 7250:-1867:-1858, 7200:-1149:-1147, 7180:-1307:-1243, 7080:-1682:-1670, 7050:-1187:-946, 7010:-1382:-241, 7000:-32735:-32704, 6980:-1290:-1137, 6950:-1007:-989, 6800:-2161:-2157, 6600:-1103:-1100"
+ES_A_EXTU  = ""
+ES_A_EXTD  = ""
+ES_A_FOCUS = "7000:70:0DTE&SWING/WALL; 7180:37:0DTE&SWING/EM EDGE"
+ES_Z_CW    = 7000.00
+ES_Z_PW    = 7000.00
+ES_Z_FLIP  = 7252.17
+ES_Z_NET   = -12.624
+ES_Z_EXTRA = "7200:-347:-311, 7180:-345:-330, 7150:-514:-479, 7120:-309:-299, 7100:-798:-699, 7080:-457:-456, 7060:-526:-158, 7050:-552:-436, 7020:-358:-338, 7010:-546:-89, 7000:-889:-870, 6980:-399:-302, 6950:-299:-290, 6900:-449:-439"
+ES_Z_EXTU  = "7050:-552, 7100:-798"
+ES_Z_EXTD  = "6980:-399, 6900:-449"
+ES_Z_FOCUS = "7000:70:0DTE&SWING/WALL; 6980:63:NDX&QQQ/0DTE&SWING; 7180:51:0DTE&SWING/EM EDGE"
+ES_S_CW    = 7400.00
+ES_S_PW    = 7000.00
+ES_S_FLIP  = 7376.97
+ES_S_NET   = -73.654
+ES_S_EXTRA = "7600:-979:-976, 7500:-885:-887, 7320:-945:-966, 7300:-928:-917, 7250:-1737:-1729, 7200:-802:-835, 7180:-962:-913, 7080:-1226:-1214, 7010:-836:-152, 7000:-31846:-31834, 6980:-891:-835, 6800:-2044:-2040, 6750:-807:-804, 6600:-1101:-1098"
+ES_S_EXTU  = ""
+ES_S_EXTD  = ""
+ES_S_FOCUS = "7000:70:0DTE&SWING/WALL; 7180:36:0DTE&SWING/EM EDGE"
+ES_Z_EXP     = "2026-12-11"
+ES_EM_PTS    = 117.50
+ES_OK        = true
+GC_A_CW    = 350.00
+GC_A_PW    = 340.00
+GC_A_FLIP  = 340.68
+GC_A_NET   = -0.074
+GC_A_EXTRA = "355:6:6, 352:5:5, 350:14:14, 348:8:8, 347:7:7, 346:11:11, 340:-44:-44, 336:-9:-9, 335:-9:-9, 330:-25:-25, 326:-5:-5, 325:-11:-11, 320:-14:-14, 315:-15:-15"
+GC_A_EXTU  = "355:6, 370:18"
+GC_A_EXTD  = "330:-25, 315:-15"
+GC_A_FOCUS = "340:70:0DTE&SWING/WALL; 330:58:0DTE&SWING/EM EDGE; 346:45:0DTE&SWING/EM EDGE"
+GC_Z_CW    = 335.00
+GC_Z_PW    = 340.00
+GC_Z_FLIP  = 340.43
+GC_Z_NET   = -0.038
+GC_Z_EXTRA = "350:6:6, 348:3:3, 347:5:5, 346:3:3, 341:-3:-3, 340:-18:-18, 338:-4:-4, 336:-9:-9, 335:4:4, 334:-3:-3, 330:-12:-12, 328:-3:-3, 326:-2:-2, 325:-5:-5"
+GC_Z_EXTU  = "347:5, 350:6"
+GC_Z_EXTD  = "330:-12, 325:-5"
+GC_Z_FOCUS = "340:70:0DTE&SWING/WALL; 330:62:0DTE&SWING/EM EDGE; 346:42:0DTE&SWING/EM EDGE"
+GC_S_CW    = 350.00
+GC_S_PW    = 340.00
+GC_S_FLIP  = 341.05
+GC_S_NET   = -0.036
+GC_S_EXTRA = "365:3:3, 355:6:6, 354:3:3, 352:3:3, 350:8:8, 348:5:5, 346:8:8, 340:-26:-26, 335:-13:-13, 330:-13:-13, 326:-3:-3, 325:-6:-6, 320:-14:-14, 315:-15:-15"
+GC_S_EXTU  = "355:6, 370:18"
+GC_S_EXTD  = "320:-14, 315:-15"
+GC_S_FOCUS = "340:70:0DTE&SWING/WALL; 330:55:0DTE&SWING/EM EDGE; 346:47:0DTE&SWING/EM EDGE"
+GC_Z_EXP     = "2026-12-11"
+GC_EM_PTS    = 6.60
+GC_OK        = true
 // ═════════════ END AUTO LEVELS ═════════════
 
 // ═════════════ ① LEVELS ═════════════
 grpLv     = "① Levels"
-useAuto   = input.bool(true, "Use auto levels (NDX + QQQ, updated by bot)", group=grpLv)
+useAuto   = input.bool(true, "Use auto levels (updated by bot)", group=grpLv)
+assetIn   = input.string("Auto (from chart)", "Market", options=["Auto (from chart)", "NQ · NDX+QQQ", "ES · SPX+SPY", "Gold · GLD"], group=grpLv, tooltip="Auto picks the levels from the chart: NQ/MNQ → NDX+QQQ, ES/MES → SPX+SPY, GC/MGC/XAUUSD → GLD.")
 expMode   = input.string("All (30 days)", "Expirations", options=["0DTE (nearest)", "Swing (ex-0DTE, 30 days)", "All (30 days)"], group=grpLv, tooltip="0DTE = nearest expiry only: intraday pins and rejections (after 4 PM this is the next day's expiry).\nSwing = everything except the nearest expiry, out to 30 days: the bigger structure underneath.\nAll = both together.")
 mCallWall = input.float(0.0, "Manual Call Wall", group=grpLv)
 mPutWall  = input.float(0.0, "Manual Put Wall", group=grpLv)
@@ -43,19 +98,32 @@ mFlip     = input.float(0.0, "Manual Gamma Flip", group=grpLv)
 mExtra    = input.text_area("", "Manual strikes  (strike:GEX$M)", group=grpLv)
 isZ       = expMode == "0DTE (nearest)"
 isS       = expMode == "Swing (ex-0DTE, 30 days)"
-callWall  = useAuto ? (isZ ? Z_CW : isS ? S_CW : A_CW) : mCallWall
-putWall   = useAuto ? (isZ ? Z_PW : isS ? S_PW : A_PW) : mPutWall
-zeroGamma = useAuto ? (isZ ? Z_FLIP : isS ? S_FLIP : A_FLIP) : mFlip
-netGex    = useAuto ? (isZ ? Z_NET : isS ? S_NET : A_NET) : na
-extraTxt  = useAuto ? (isZ ? Z_EXTRA : isS ? S_EXTRA : A_EXTRA) : mExtra
-extUpTxt  = useAuto ? (isZ ? Z_EXTU : isS ? S_EXTU : A_EXTU) : ""
-extDnTxt  = useAuto ? (isZ ? Z_EXTD : isS ? S_EXTD : A_EXTD) : ""
-focusTxt  = useAuto ? (isZ ? Z_FOCUS : isS ? S_FOCUS : A_FOCUS) : ""
-emPtsSrc  = useAuto ? EM_PTS : 0.0
+autoA     = assetIn == "Auto (from chart)"
+rootS     = syminfo.root
+tickS     = syminfo.ticker
+isES      = assetIn == "ES · SPX+SPY" or (autoA and (rootS == "ES" or rootS == "MES" or tickS == "SPX" or tickS == "SPY" or tickS == "ES1!" or tickS == "MES1!"))
+isGC      = not isES and (assetIn == "Gold · GLD" or (autoA and (rootS == "GC" or rootS == "MGC" or tickS == "GLD" or str.contains(tickS, "XAU") or tickS == "GC1!" or tickS == "MGC1!")))
+assetName = isES ? "SPX+SPY" : isGC ? "GLD" : "NDX+QQQ"
+pf(float nA, float nZ, float nS, float eA, float eZ, float eS, float gA, float gZ, float gS) =>
+    isES ? (isZ ? eZ : isS ? eS : eA) : isGC ? (isZ ? gZ : isS ? gS : gA) : (isZ ? nZ : isS ? nS : nA)
+ps(string nA, string nZ, string nS, string eA, string eZ, string eS, string gA, string gZ, string gS) =>
+    isES ? (isZ ? eZ : isS ? eS : eA) : isGC ? (isZ ? gZ : isS ? gS : gA) : (isZ ? nZ : isS ? nS : nA)
+assetOK   = isES ? ES_OK : isGC ? GC_OK : NQ_OK
+callWall  = useAuto ? pf(NQ_A_CW, NQ_Z_CW, NQ_S_CW, ES_A_CW, ES_Z_CW, ES_S_CW, GC_A_CW, GC_Z_CW, GC_S_CW) : mCallWall
+putWall   = useAuto ? pf(NQ_A_PW, NQ_Z_PW, NQ_S_PW, ES_A_PW, ES_Z_PW, ES_S_PW, GC_A_PW, GC_Z_PW, GC_S_PW) : mPutWall
+zeroGamma = useAuto ? pf(NQ_A_FLIP, NQ_Z_FLIP, NQ_S_FLIP, ES_A_FLIP, ES_Z_FLIP, ES_S_FLIP, GC_A_FLIP, GC_Z_FLIP, GC_S_FLIP) : mFlip
+netGex    = useAuto ? pf(NQ_A_NET, NQ_Z_NET, NQ_S_NET, ES_A_NET, ES_Z_NET, ES_S_NET, GC_A_NET, GC_Z_NET, GC_S_NET) : na
+extraTxt  = useAuto ? ps(NQ_A_EXTRA, NQ_Z_EXTRA, NQ_S_EXTRA, ES_A_EXTRA, ES_Z_EXTRA, ES_S_EXTRA, GC_A_EXTRA, GC_Z_EXTRA, GC_S_EXTRA) : mExtra
+extUpTxt  = useAuto ? ps(NQ_A_EXTU, NQ_Z_EXTU, NQ_S_EXTU, ES_A_EXTU, ES_Z_EXTU, ES_S_EXTU, GC_A_EXTU, GC_Z_EXTU, GC_S_EXTU) : ""
+extDnTxt  = useAuto ? ps(NQ_A_EXTD, NQ_Z_EXTD, NQ_S_EXTD, ES_A_EXTD, ES_Z_EXTD, ES_S_EXTD, GC_A_EXTD, GC_Z_EXTD, GC_S_EXTD) : ""
+focusTxt  = useAuto ? ps(NQ_A_FOCUS, NQ_Z_FOCUS, NQ_S_FOCUS, ES_A_FOCUS, ES_Z_FOCUS, ES_S_FOCUS, GC_A_FOCUS, GC_Z_FOCUS, GC_S_FOCUS) : ""
+emPtsSrc  = useAuto ? (isES ? ES_EM_PTS : isGC ? GC_EM_PTS : NQ_EM_PTS) : 0.0
+zExp      = isES ? ES_Z_EXP : isGC ? GC_Z_EXP : NQ_Z_EXP
 
 // ═════════════ ② CONVERSION ═════════════
 grpSrc    = "② Conversion to chart"
-srcTicker = input.symbol("NASDAQ:NDX", "Levels are in points of", group=grpSrc)
+srcOver  = input.symbol("", "Override levels source (blank = auto)", group=grpSrc)
+srcTicker = srcOver != "" ? srcOver : isES ? "SP:SPX" : isGC ? "AMEX:GLD" : "NASDAQ:NDX"
 convMode  = input.string("Lock at prev RTH close", "Convert", options=["Lock at prev RTH close", "Lock at RTH open", "Manual offset (pts)", "Same as chart"], group=grpSrc, tooltip="Locked = the NQ/NDX gap is frozen at the 4 PM close so zones never move overnight. A new lock is taken automatically after each close, including after a contract roll.")
 manualOff = input.float(0.0, "Manual offset (pts)", group=grpSrc)
 
@@ -117,6 +185,14 @@ ratioCalc() =>
 useRat = nz(lockRat, liveRat)
 conv(float x) =>
     convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x + manualOff : x * useRat
+
+// sizes are set for NQ; scale them for cheaper markets
+sc      = isES or isGC ? math.min(1.0, close / 26000.0) : 1.0
+keyHs   = keyH * sc
+extraHs = extraH * sc
+mergeDs = mergeDist * sc
+batWs   = batW * sc
+wfDs    = wfDist * sc
 
 emNQ = emPtsSrc > 0 ? conv(20000.0 + emPtsSrc) - conv(20000.0) : na
 emMid = nz(anchorPx, close)
@@ -222,11 +298,11 @@ if barstate.islast
         bxs.push(box.new(leftT, emMid + emNQ, rightT, emMid - emNQ, xloc=xloc.bar_time, border_color=color.new(emCol, 25), border_width=1, border_style=line.style_dashed, bgcolor=color.new(emCol, 97), text="EXPECTED MOVE ±" + str.tostring(emNQ, "#") + " (1σ)  " + str.tostring(emMid + emNQ, "#,###") + " / " + str.tostring(emMid - emNQ, "#,###"), text_color=color.new(emCol, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top, text_font_family=font.family_monospace))
     // battle zones (drawn first so level zones sit on top)
     if showBat and not na(flipPx)
-        bxs.push(box.new(leftT, flipPx + batW, rightT, flipPx - batW, xloc=xloc.bar_time, border_color=color.new(batCol, 15), border_width=2, border_style=line.style_dashed, bgcolor=color.new(batCol, 93), text="⚔ BATTLE ZONE  " + str.tostring(flipPx - batW, "#,###") + " – " + str.tostring(flipPx + batW, "#,###"), text_color=color.new(batCol, 10), text_size=size.small, text_halign=text.align_left, text_valign=text.align_top, text_font_family=font.family_monospace))
+        bxs.push(box.new(leftT, flipPx + batWs, rightT, flipPx - batWs, xloc=xloc.bar_time, border_color=color.new(batCol, 15), border_width=2, border_style=line.style_dashed, bgcolor=color.new(batCol, 93), text="⚔ BATTLE ZONE  " + str.tostring(flipPx - batWs, "#,###") + " – " + str.tostring(flipPx + batWs, "#,###"), text_color=color.new(batCol, 10), text_size=size.small, text_halign=text.align_left, text_valign=text.align_top, text_font_family=font.family_monospace))
     if showWF and callWall > 0 and putWall > 0
         float cwP = conv(callWall)
         float pwP = conv(putWall)
-        if math.abs(cwP - pwP) <= wfDist and math.abs(cwP - pwP) > mergeDist
+        if math.abs(cwP - pwP) <= wfDs and math.abs(cwP - pwP) > mergeDs
             bxs.push(box.new(leftT, math.max(cwP, pwP), rightT, math.min(cwP, pwP), xloc=xloc.bar_time, border_color=color.new(batCol, 35), border_width=1, border_style=line.style_dotted, bgcolor=color.new(batCol, 96), text="⚔ WALL FIGHT", text_color=color.new(batCol, 30), text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom, text_font_family=font.family_monospace))
 
     float maxAbs = 0.0
@@ -267,7 +343,7 @@ if barstate.islast
                 gAt := rawG.get(i)
             int hit = -1
             for [j, q] in kp
-                if math.abs(q - p) <= mergeDist
+                if math.abs(q - p) <= mergeDs
                     hit := j
             if hit >= 0
                 kn.set(hit, kn.get(hit) + " · " + rawN.get(i))
@@ -289,7 +365,7 @@ if barstate.islast
             float p = conv(s)
             int hit = -1
             for [j, q] in kp
-                if math.abs(q - p) <= mergeDist and hit < 0
+                if math.abs(q - p) <= mergeDs and hit < 0
                     hit := j
             if hit >= 0
                 kf.set(hit, "F" + str.tostring(i + 1))
@@ -313,26 +389,26 @@ if barstate.islast
         float p   = conv(s)
         bool covered = false
         for q in kp
-            if math.abs(q - p) <= mergeDist
+            if math.abs(q - p) <= mergeDs
                 covered := true
         if not covered
             color c = g >= 0 ? posCol : negCol
             float share = na(en.get(i)) or g == 0 ? na : en.get(i) / g
-            drawZone(p, math.max(0.5, extraH * (0.4 + 0.6 * rel)), c, fmtG(g) + "  " + str.tostring(p, "#,###.##"), rel, false, rel >= 0.999, share)
+            drawZone(p, math.max(0.5, extraHs * (0.4 + 0.6 * rel)), c, fmtG(g) + "  " + str.tostring(p, "#,###.##"), rel, false, rel >= 0.999, share)
 
     for [i, p] in kp
         float g   = kg.get(i)
         float rel = na(g) or maxAbs == 0 ? 0.5 : math.abs(g) / maxAbs
         float share = na(g) or na(kd.get(i)) or g == 0 ? na : kd.get(i) / g
-        float zh  = keyH * (0.7 + 0.6 * rel)
+        float zh  = keyHs * (0.7 + 0.6 * rel)
         string fTag = kf.get(i)
         drawZone(p, zh, kc.get(i), (fTag != "" ? "◆" + fTag + " · " : "") + kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##"), rel, showMid, rel >= 0.999, share)
         if fTag != ""
-            bxs.push(box.new(leftT, p + zh / 2 + 3, rightT, p - zh / 2 - 3, xloc=xloc.bar_time, border_color=color.new(focCol, 0), border_width=2, bgcolor=na))
+            bxs.push(box.new(leftT, p + zh / 2 + 3 * sc, rightT, p - zh / 2 - 3 * sc, xloc=xloc.bar_time, border_color=color.new(focCol, 0), border_width=2, bgcolor=na))
 
 // ═════════════ REGIME ═════════════
 distFlip = close - flipPx
-atFlip   = not na(flipPx) and math.abs(distFlip) <= (showBat ? batW : keyH / 2)
+atFlip   = not na(flipPx) and math.abs(distFlip) <= (showBat ? batWs : keyHs / 2)
 regCol   = na(flipPx) ? color.gray : atFlip ? (showBat ? batCol : flipCol) : aboveFlip ? posCol : negCol
 bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(regCol, 94) : na)
 
@@ -347,15 +423,15 @@ if showTbl and barstate.islast
     string regTxt = na(flipPx) ? "Set gamma flip" : atFlip ? (showBat ? "⚔ BATTLE ZONE · whipsaw" : "AT FLIP · neutral") : aboveFlip ? "POSITIVE γ · chop/fade" : "NEGATIVE γ · trend/fast"
     float basisPts = conv(zeroGamma > 0 ? zeroGamma : 20000) - (zeroGamma > 0 ? zeroGamma : 20000)
     tbl.cell(0, 0, "PP GEX", text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(posCol, 55))
-    tbl.cell(1, 0, (useAuto ? "NDX+QQQ" : "manual") + " → " + syminfo.ticker, text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(negCol, 55), text_halign=text.align_right)
+    tbl.cell(1, 0, (useAuto ? assetName + (assetOK ? "" : " (no data)") : "manual") + " → " + syminfo.ticker, text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(negCol, 55), text_halign=text.align_right)
     cellL(1, "Mode")
-    cellR(1, isZ ? "0DTE · " + Z_EXP : isS ? "Swing · ex-0DTE, 30d" : "All · 30 days", color.white)
+    cellR(1, isZ ? "0DTE · " + zExp : isS ? "Swing · ex-0DTE, 30d" : "All · 30 days", color.white)
     cellL(2, "Regime")
     cellR(2, regTxt + (na(netGex) ? "" : " · " + (netGex >= 0 ? "+" : "") + str.tostring(netGex, "#.##") + "B"), regCol)
     cellL(3, "To flip")
     cellR(3, na(flipPx) ? "—" : (distFlip > 0 ? "+" : "") + str.tostring(distFlip, format.mintick) + " pts", regCol)
     cellL(4, "Basis")
-    cellR(4, (basisPts >= 0 ? "+" : "") + str.tostring(basisPts, "#.#") + " pts" + (na(lockRat) ? " (live)" : " · locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York")), color.new(color.white, 10))
+    cellR(4, (math.abs(useRat - 1) > 0.5 and convMode != "Same as chart" and convMode != "Manual offset (pts)" ? "×" + str.tostring(useRat, "#.####") : (basisPts >= 0 ? "+" : "") + str.tostring(basisPts, "#.#") + " pts") + (na(lockRat) ? " (live)" : " · locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York")), color.new(color.white, 10))
     cellL(6, "Exp move")
     cellR(6, na(emNQ) ? "—" : "±" + str.tostring(emNQ, "#") + " pts · used " + str.tostring(emUsed, "#") + "%", na(emUsed) ? emCol : emUsed >= 100 ? negCol : emUsed >= 75 ? batCol : emCol)
     string fs = ""
