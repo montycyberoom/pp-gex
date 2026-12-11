@@ -4,7 +4,7 @@ Automatic NDX gamma exposure (GEX) levels for the **PP GEX Auto** TradingView in
 
 ## How it works
 
-1. **GitHub Actions** runs `pp_gex.py "^NDX" 7 --auto` at 8:45 AM and 12:30 PM ET (Mon–Fri) and 6:15 PM ET (Sun–Thu).
+1. **GitHub Actions** runs `pp_gex.py --auto` (NDX + QQQ combined, All and 0DTE sets) at 8:45 AM and 12:30 PM ET (Mon–Fri) and 6:15 PM ET (Sun–Thu).
 2. The script writes `levels.json`, renders `PP_GEX_Zones.pine` from `PP_GEX_Zones.template.pine`, and posts to Discord if the `DISCORD_WEBHOOK` secret is set.
 3. A Claude scheduled task reads `PP_GEX_Zones.pine` a few minutes later and saves it as the next version of the **PP GEX Auto** script on TradingView.
 

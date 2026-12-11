@@ -1,53 +1,85 @@
 //@version=6
-indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=150, max_lines_count=150, max_labels_count=150)
-
-// ═════════════ SOURCE / CONVERSION ═════════════
-grpSrc    = "① Source & conversion"
-srcTicker = input.symbol("NASDAQ:NDX", "Options underlying", group=grpSrc, tooltip="Where your GEX levels come from: NDX, QQQ, SPX, SPY...")
-convMode  = input.string("Lock at prev RTH close", "Convert to chart", options=["Lock at prev RTH close", "Lock at RTH open", "Manual offset (pts)", "Same as chart", "Live ratio (moves)"], group=grpSrc, tooltip="Locked modes freeze the conversion so zones never move during the day.\nPrev RTH close = ratio at yesterday's 4:00 PM ET close (best for overnight + day).\nRTH open = ratio at 9:30 AM ET.\nManual offset = level + your own points (e.g. NQ - NDX basis).")
-manualOff = input.float(0.0, "Manual offset (pts)", group=grpSrc)
+indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=300, max_lines_count=200, max_labels_count=200)
 
 // ═════════════ AUTO LEVELS (written by the pp-gex bot, do not edit by hand) ═════════════
-AUTO_STAMP = "{{STAMP}}"
-AUTO_CW    = {{CW}}
-AUTO_PW    = {{PW}}
-AUTO_FLIP  = {{FLIP}}
-AUTO_EXTRA = "{{EXTRA}}"
+AUTO_STAMP  = "{{STAMP}}"
+AUTO_TS     = {{TS}}
+A_CW        = {{A_CW}}
+A_PW        = {{A_PW}}
+A_FLIP      = {{A_FLIP}}
+A_NET       = {{A_NET}}
+A_EXTRA     = "{{A_EXTRA}}"
+Z_CW        = {{Z_CW}}
+Z_PW        = {{Z_PW}}
+Z_FLIP      = {{Z_FLIP}}
+Z_NET       = {{Z_NET}}
+Z_EXTRA     = "{{Z_EXTRA}}"
+Z_EXP       = "{{Z_EXP}}"
 // ═════════════ END AUTO LEVELS ═════════════
 
-// ═════════════ LEVELS ═════════════
-grpKey    = "② Levels"
-useAuto   = input.bool(true, "Use auto levels (updated by bot)", group=grpKey, tooltip="On = levels refresh by themselves every morning and evening.\nOff = use the manual levels below.")
-mCallWall = input.float(0.0, "Manual Call Wall", group=grpKey)
-mPutWall  = input.float(0.0, "Manual Put Wall", group=grpKey)
-mFlip     = input.float(0.0, "Manual Gamma Flip", group=grpKey)
-mExtra    = input.text_area("", "Manual extra strikes  (strike:GEX in $M)", group=grpKey, tooltip="One per line or comma separated.\n+ = call gamma, - = put gamma.\nExample:\n26800:1200\n26600:-850")
-callWall  = useAuto ? AUTO_CW : mCallWall
-putWall   = useAuto ? AUTO_PW : mPutWall
-zeroGamma = useAuto ? AUTO_FLIP : mFlip
-extraTxt  = useAuto ? AUTO_EXTRA : mExtra
+// ═════════════ ① LEVELS ═════════════
+grpLv     = "① Levels"
+useAuto   = input.bool(true, "Use auto levels (NDX + QQQ, updated by bot)", group=grpLv)
+expMode   = input.string("All expirations", "Expirations", options=["All expirations", "0DTE (nearest)"], group=grpLv, tooltip="All = every expiry in the next 7 days (bigger structure).\n0DTE = nearest expiry only (intraday pins and rejections). After 4 PM this is the next day's expiry.")
+mCallWall = input.float(0.0, "Manual Call Wall", group=grpLv)
+mPutWall  = input.float(0.0, "Manual Put Wall", group=grpLv)
+mFlip     = input.float(0.0, "Manual Gamma Flip", group=grpLv)
+mExtra    = input.text_area("", "Manual strikes  (strike:GEX$M)", group=grpLv)
+isZ       = expMode == "0DTE (nearest)"
+callWall  = useAuto ? (isZ ? Z_CW : A_CW) : mCallWall
+putWall   = useAuto ? (isZ ? Z_PW : A_PW) : mPutWall
+zeroGamma = useAuto ? (isZ ? Z_FLIP : A_FLIP) : mFlip
+netGex    = useAuto ? (isZ ? Z_NET : A_NET) : na
+extraTxt  = useAuto ? (isZ ? Z_EXTRA : A_EXTRA) : mExtra
 
-// ═════════════ STYLE ═════════════
-grpSty    = "③ Style"
+// ═════════════ ② CONVERSION ═════════════
+grpSrc    = "② Conversion to chart"
+srcTicker = input.symbol("NASDAQ:NDX", "Levels are in points of", group=grpSrc)
+convMode  = input.string("Lock at prev RTH close", "Convert", options=["Lock at prev RTH close", "Lock at RTH open", "Manual offset (pts)", "Same as chart"], group=grpSrc, tooltip="Locked = the NQ/NDX gap is frozen at the 4 PM close so zones never move overnight. A new lock is taken automatically after each close, including after a contract roll.")
+manualOff = input.float(0.0, "Manual offset (pts)", group=grpSrc)
+
+// ═════════════ ③ SIGNALS ═════════════
+grpSig    = "③ Signals"
+sigOn     = input.bool(true, "Signals ON", group=grpSig)
+sigBR     = input.bool(true, "Break and retest", group=grpSig)
+sigFade   = input.bool(true, "Call wall fade (short, above flip only)", group=grpSig)
+sigFlush  = input.bool(true, "Flush bounce (long)", group=grpSig)
+brRegime  = input.bool(false, "Break and retest: only with the regime", group=grpSig, tooltip="On = longs only above the flip, shorts only below it.")
+maxPerDay = input.int(1, "Max signals per session", minval=1, maxval=10, group=grpSig)
+rthOnly   = input.bool(true, "Signals 9:30-15:30 ET only", group=grpSig)
+breakBuf  = input.float(2.0, "Break = close beyond level by (pts)", minval=0, group=grpSig)
+touchTol  = input.float(1.0, "Retest touch tolerance (pts)", minval=0, group=grpSig)
+stopPts   = input.float(20.0, "Stop beyond level (pts)", minval=1, group=grpSig)
+armBars   = input.int(30, "Retest within (bars)", minval=1, group=grpSig)
+fadeTol   = input.float(5.0, "Fade: touch within (pts) of call wall", minval=0, group=grpSig)
+flushPts  = input.float(120.0, "Flush: drop size (pts)", minval=10, group=grpSig)
+flushLook = input.int(12, "Flush: within (bars)", minval=2, group=grpSig)
+flushStop = input.float(25.0, "Flush: fixed stop below level (pts)", minval=5, group=grpSig)
+flushTgt  = input.float(80.0, "Flush: target (pts)", minval=10, group=grpSig)
+showTrade = input.bool(true, "Draw entry / stop / target", group=grpSig)
+
+// ═════════════ ④ STYLE ═════════════
+grpSty    = "④ Style"
 posCol    = input.color(#00D4FF, "Call / positive γ", group=grpSty)
 negCol    = input.color(#FF7A00, "Put / negative γ", group=grpSty)
 flipCol   = input.color(#F5F5FF, "Gamma flip", group=grpSty)
 cfCol     = input.color(#C77DFF, "Confluence", group=grpSty)
-keyH      = input.float(6.0, "Key zone height (chart pts)", minval=0.25, group=grpSty)
-extraH    = input.float(4.0, "Extra zone max height (chart pts)", minval=0.25, group=grpSty)
-mergeDist = input.float(20.0, "Merge levels closer than (chart pts)", minval=0, group=grpSty)
-padBars   = input.int(25, "Zone extends right (bars)", minval=0, maxval=400, group=grpSty)
-lblOff    = input.int(2, "Label distance from last bar (bars)", minval=0, maxval=100, group=grpSty)
-lblMode   = input.string("Compact", "Label text", options=["Compact", "Full"], group=grpSty, tooltip="Compact = name + chart price.\nFull = name + strike → chart price.")
-showMid   = input.bool(true, "Exact-price line inside key zones", group=grpSty)
+qqqCol    = input.color(#9EE7FF, "QQQ share (source bars)", group=grpSty)
+keyH      = input.float(6.0, "Key zone height (pts)", minval=0.25, group=grpSty)
+extraH    = input.float(4.0, "Strike zone max height (pts)", minval=0.25, group=grpSty)
+mergeDist = input.float(20.0, "Merge levels closer than (pts)", minval=0, group=grpSty)
+padBars   = input.int(25, "Zones extend right (bars)", minval=0, maxval=400, group=grpSty)
+lblOff    = input.int(2, "Label distance from last bar", minval=0, maxval=100, group=grpSty)
+showSrc   = input.bool(true, "Source bars (NDX vs QQQ)", group=grpSty)
+srcBarLen = input.int(14, "Source bar max length (bars)", minval=3, maxval=80, group=grpSty)
+showMid   = input.bool(true, "Exact-price line in key zones", group=grpSty)
 showGlow  = input.bool(true, "Neon glow", group=grpSty)
 glowAmt   = input.int(2, "Glow size", minval=1, maxval=4, group=grpSty)
-showBg    = input.bool(false, "Tint background by gamma regime", group=grpSty)
-showTbl   = input.bool(true, "Show dashboard", group=grpSty)
+showBg    = input.bool(false, "Tint background by regime", group=grpSty)
+showTbl   = input.bool(true, "Dashboard", group=grpSty)
 tblPos    = input.string("Top right", "Dashboard position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group=grpSty)
 
-// ═════════════ LOCKED CONVERSION ═════════════
-// Ratio is always measured on 1-minute bars so zones sit at the same price on every chart timeframe
+// ═════════════ LOCKED CONVERSION (measured on 1-minute bars) ═════════════
 ratioCalc() =>
     float s  = request.security(srcTicker, timeframe.period, close)
     float lr = close / s
@@ -65,30 +97,31 @@ ratioCalc() =>
     [lr, lk, lt]
 
 [liveRat, lockRat, lockTime] = request.security(syminfo.tickerid, "1", ratioCalc())
-
-useRat = convMode == "Live ratio (moves)" ? liveRat : nz(lockRat, liveRat)
+useRat = nz(lockRat, liveRat)
 conv(float x) =>
     convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x + manualOff : x * useRat
 
-// ═════════════ TIME ANCHORS (fixed left edge = session start) ═════════════
+// ═════════════ TIME ═════════════
 var int dayStart = na
-if ta.change(time("D")) != 0
+newDay = ta.change(time("D")) != 0
+if newDay
     dayStart := time
-leftT  = nz(dayStart, time)
-rightT = time + padBars * timeframe.in_seconds() * 1000
+leftT    = nz(dayStart, time)
+rightT   = time + padBars * timeframe.in_seconds() * 1000
+barMs    = timeframe.in_seconds() * 1000
+sigFrom  = useAuto ? AUTO_TS : leftT
 
 // ═════════════ HELPERS ═════════════
 fmtG(float g) =>
     math.abs(g) >= 1000 ? (g > 0 ? "+" : "") + str.tostring(g / 1000, "#.##") + "B" : (g > 0 ? "+" : "") + str.tostring(g, "#") + "M"
 
-var box[]  bxs = array.new<box>()
-var line[] lns = array.new<line>()
+var box[]   bxs = array.new<box>()
+var line[]  lns = array.new<line>()
 var label[] lbs = array.new<label>()
 
-drawZone(float px, float h, color col, string txt, float rel, bool mid, bool top) =>
-    // rel = strength 0..1 (GEX size vs the biggest strike); top = biggest strike of the day
-    int   fillT = math.round(86 - 46 * rel)
-    int   bw    = top ? 3 : 1 + math.round(2 * rel)
+drawZone(float px, float h, color col, string txt, float rel, bool mid, bool top, float ndxShare) =>
+    int fillT = math.round(86 - 46 * rel)
+    int bw    = top ? 3 : 1 + math.round(2 * rel)
     if showGlow
         float gh = h * (1.0 + 0.7 * glowAmt * (0.4 + rel))
         bxs.push(box.new(leftT, px + gh / 2, rightT, px - gh / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, math.round(95 - 6 * rel))))
@@ -96,11 +129,161 @@ drawZone(float px, float h, color col, string txt, float rel, bool mid, bool top
             float gh2 = gh * 1.8
             bxs.push(box.new(leftT, px + gh2 / 2, rightT, px - gh2 / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, 96)))
     bxs.push(box.new(leftT, px + h / 2, rightT, px - h / 2, xloc=xloc.bar_time, border_color=color.new(col, top ? 0 : math.round(40 - 35 * rel)), border_width=bw, bgcolor=color.new(col, fillT)))
-    lbs.push(label.new(time + lblOff * timeframe.in_seconds() * 1000, px, (top ? "★ " : "") + txt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 8), textcolor=col, size=top ? size.normal : size.small, text_font_family=font.family_monospace))
+    // source bars: NDX part solid, QQQ part light, length = strength
+    if showSrc and not na(ndxShare)
+        int total = math.max(1, math.round(srcBarLen * rel))
+        int nLen  = math.round(total * math.max(0.0, math.min(1.0, ndxShare)))
+        int bh0   = rightT
+        if nLen > 0
+            bxs.push(box.new(bh0, px + h / 2, bh0 + nLen * barMs, px - h / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, 15)))
+        if total - nLen > 0
+            bxs.push(box.new(bh0 + nLen * barMs, px + h / 2, bh0 + total * barMs, px - h / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(qqqCol, 25)))
+    int lx = showSrc ? rightT + (srcBarLen + lblOff) * barMs : time + lblOff * barMs
+    lbs.push(label.new(lx, px, (top ? "★ " : "") + txt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 8), textcolor=col, size=top ? size.normal : size.small, text_font_family=font.family_monospace))
     if mid
         lns.push(line.new(leftT, px, rightT, px, xloc=xloc.bar_time, color=color.new(col, 10), width=1, style=line.style_dotted))
 
-// ═════════════ DRAW ═════════════
+// ═════════════ PARSE LEVELS (every bar, used by signals too) ═════════════
+parseStrikes(string txt) =>
+    float[] ks = array.new<float>()
+    float[] gs = array.new<float>()
+    float[] ns = array.new<float>()
+    string cleaned = str.replace_all(str.replace_all(txt, " ", ""), "\n", ",")
+    if str.length(cleaned) > 0
+        for part in str.split(cleaned, ",")
+            kv = str.split(part, ":")
+            if kv.size() >= 2
+                float k = str.tonumber(kv.get(0))
+                float g = str.tonumber(kv.get(1))
+                float n = kv.size() >= 3 ? str.tonumber(kv.get(2)) : na
+                if not na(k) and not na(g)
+                    ks.push(k)
+                    gs.push(g)
+                    ns.push(n)
+    [ks, gs, ns]
+
+[es, eg, en] = parseStrikes(extraTxt)
+
+// signal levels in chart prices, sorted
+var float[] sigLv = array.new<float>()
+sigLv.clear()
+for k in es
+    sigLv.push(conv(k))
+for v in array.from(callWall, putWall, zeroGamma)
+    if v > 0
+        sigLv.push(conv(v))
+sigLv.sort()
+
+flipPx = zeroGamma > 0 ? conv(zeroGamma) : na
+cwPx   = callWall > 0 ? conv(callWall) : na
+pwPx   = putWall > 0 ? conv(putWall) : na
+aboveFlip = not na(flipPx) and close > flipPx
+belowFlip = not na(flipPx) and close < flipPx
+
+// ═════════════ SIGNAL ENGINE ═════════════
+sessOk  = rthOnly ? not na(time(timeframe.period, "0930-1530", "America/New_York")) : true
+liveWin = time >= sigFrom and sessOk
+hiN     = ta.highest(high, flushLook)
+
+var int   sigCount = 0
+var int   lastSess = na
+if newDay or (useAuto and time >= AUTO_TS and nz(lastSess) < AUTO_TS)
+    sigCount := 0
+    lastSess := time
+
+// break-and-retest arming
+var int   armDir = 0
+var float armLvl = na
+var int   armBar = na
+
+// active trade tracking
+var int    tDir = 0
+var float  tEntry = na
+var float  tStop = na
+var float  tTgt = na
+var string tName = ""
+var label  tLbl = na
+var string lastTxt = "—"
+var string lastRes = ""
+
+nextAbove(float p) =>
+    float r = na
+    for v in sigLv
+        if v > p + 1 and na(r)
+            r := v
+    r
+nextBelow(float p) =>
+    float r = na
+    for v in sigLv
+        if v < p - 1
+            r := v
+    r
+
+fire(int dir, string name, float entry, float stop, float tgt) =>
+    string arrowTxt = name + (dir > 0 ? " · long" : " · short")
+    label l = label.new(bar_index, dir > 0 ? low : high, arrowTxt, style=dir > 0 ? label.style_label_up : label.style_label_down, color=color.new(dir > 0 ? #22C55E : #FF3B5C, 10), textcolor=color.white, size=size.small, text_font_family=font.family_monospace)
+    if showTrade
+        line.new(bar_index, entry, bar_index + 20, entry, color=color.new(color.white, 20), width=1)
+        line.new(bar_index, stop, bar_index + 20, stop, color=color.new(#FF3B5C, 0), width=1, style=line.style_dashed)
+        line.new(bar_index, tgt, bar_index + 20, tgt, color=color.new(#22C55E, 0), width=1, style=line.style_dashed)
+    float rr = math.abs(tgt - entry) / math.max(0.25, math.abs(entry - stop))
+    string msg = "PP GEX " + arrowTxt + " " + syminfo.ticker + " @ " + str.tostring(entry, format.mintick) + " | stop " + str.tostring(stop, format.mintick) + " | target " + str.tostring(tgt, format.mintick) + " | " + str.tostring(rr, "#.#") + "R"
+    alert(msg, alert.freq_once_per_bar_close)
+    [l, msg]
+
+canFire = sigOn and liveWin and tDir == 0 and sigCount < maxPerDay and sigLv.size() > 0
+
+// outcome of the active signal
+if tDir != 0
+    bool hitStop = tDir > 0 ? low <= tStop : high >= tStop
+    bool hitTgt  = tDir > 0 ? high >= tTgt : low <= tTgt
+    bool eod     = rthOnly and not na(time(timeframe.period, "1555-1600", "America/New_York"))
+    if hitStop or hitTgt or eod
+        string res = hitStop ? "✗ stopped" : hitTgt ? "✓ target" : "closed EOD"
+        lastRes := res
+        if not na(tLbl)
+            tLbl.set_text(tLbl.get_text() + "  " + (hitStop ? "✗" : hitTgt ? "✓" : "•"))
+        tDir := 0
+
+// break and retest
+if canFire and sigBR
+    for L in sigLv
+        if close[1] <= L and close > L + breakBuf
+            armDir := 1
+            armLvl := L
+            armBar := bar_index
+        else if close[1] >= L and close < L - breakBuf
+            armDir := -1
+            armLvl := L
+            armBar := bar_index
+if armDir != 0 and (bar_index - armBar > armBars or not canFire)
+    armDir := 0
+if canFire and sigBR and armDir != 0 and bar_index > armBar
+    bool okReg = not brRegime or (armDir > 0 ? aboveFlip : belowFlip)
+    if armDir > 0 and low <= armLvl + touchTol and close > armLvl - stopPts and okReg
+        float tg = nz(nextAbove(armLvl), armLvl + 2 * stopPts)
+        [l, m] = fire(1, "B&R", armLvl + touchTol, armLvl - stopPts, tg)
+        tDir := 1, tEntry := armLvl + touchTol, tStop := armLvl - stopPts, tTgt := tg, tLbl := l, lastTxt := m, sigCount += 1, armDir := 0
+    else if armDir < 0 and high >= armLvl - touchTol and close < armLvl + stopPts and okReg
+        float tg = nz(nextBelow(armLvl), armLvl - 2 * stopPts)
+        [l, m] = fire(-1, "B&R", armLvl - touchTol, armLvl + stopPts, tg)
+        tDir := -1, tEntry := armLvl - touchTol, tStop := armLvl + stopPts, tTgt := tg, tLbl := l, lastTxt := m, sigCount += 1, armDir := 0
+
+// call wall fade (short only, above flip)
+if canFire and sigFade and tDir == 0 and not na(cwPx) and aboveFlip
+    if high >= cwPx - fadeTol and close < cwPx and close[1] < cwPx - fadeTol
+        float tg = nz(nextBelow(cwPx), flipPx)
+        [l, m] = fire(-1, "CW fade", close, cwPx + stopPts, tg)
+        tDir := -1, tEntry := close, tStop := cwPx + stopPts, tTgt := tg, tLbl := l, lastTxt := m, sigCount += 1
+
+// flush bounce (long, fixed stop)
+if canFire and sigFlush and tDir == 0 and hiN - low >= flushPts
+    float lv = nextBelow(close)
+    if not na(lv) and low < lv and close > lv
+        [l, m] = fire(1, "Flush", close, lv - flushStop, close + flushTgt)
+        tDir := 1, tEntry := close, tStop := lv - flushStop, tTgt := close + flushTgt, tLbl := l, lastTxt := m, sigCount += 1
+
+// ═════════════ DRAW ZONES ═════════════
 if barstate.islast
     for b in bxs
         b.delete()
@@ -112,38 +295,27 @@ if barstate.islast
         lb.delete()
     lbs.clear()
 
-    // --- parse strike:GEX list ---
-    string cleaned = str.replace_all(str.replace_all(extraTxt, " ", ""), "\n", ",")
-    float[] es = array.new<float>()
-    float[] eg = array.new<float>()
     float maxAbs = 0.0
-    if str.length(cleaned) > 0
-        for part in str.split(cleaned, ",")
-            kv = str.split(part, ":")
-            if kv.size() == 2
-                float k = str.tonumber(kv.get(0))
-                float g = str.tonumber(kv.get(1))
-                if not na(k) and not na(g)
-                    es.push(k)
-                    eg.push(g)
-                    maxAbs := math.max(maxAbs, math.abs(g))
+    for g in eg
+        maxAbs := math.max(maxAbs, math.abs(g))
 
-    // --- merge key levels that sit on top of each other ---
     float[]  kp = array.new<float>()
     string[] kn = array.new<string>()
     color[]  kc = array.new<color>()
     float[]  kg = array.new<float>()
+    float[]  kd = array.new<float>()
     float[]  rawP = array.from(callWall, putWall, zeroGamma)
     string[] rawN = array.from("CALL WALL", "PUT WALL", "FLIP")
     color[]  rawC = array.from(posCol, negCol, flipCol)
     for [i, s] in rawP
         if s > 0
             float p = conv(s)
-            // GEX at this strike, if it is in the list
             float gAt = na
+            float dAt = na
             for [j, k] in es
                 if math.abs(k - s) < 0.01
                     gAt := eg.get(j)
+                    dAt := en.get(j)
             int hit = -1
             for [j, q] in kp
                 if math.abs(q - p) <= mergeDist
@@ -153,13 +325,14 @@ if barstate.islast
                 kc.set(hit, cfCol)
                 if not na(gAt) and (na(kg.get(hit)) or math.abs(gAt) > math.abs(kg.get(hit)))
                     kg.set(hit, gAt)
+                    kd.set(hit, dAt)
             else
                 kp.push(p)
                 kn.push(rawN.get(i))
                 kc.push(rawC.get(i))
                 kg.push(gAt)
+                kd.push(dAt)
 
-    // --- extra strikes (drawn first, underneath) ---
     for [i, s] in es
         float g   = eg.get(i)
         float rel = maxAbs > 0 ? math.abs(g) / maxAbs : 0.0
@@ -170,38 +343,44 @@ if barstate.islast
                 covered := true
         if not covered
             color c = g >= 0 ? posCol : negCol
-            string t = fmtG(g) + "  " + (lblMode == "Full" and convMode != "Same as chart" ? str.tostring(s, "#,###.##") + " → " : "") + str.tostring(p, "#,###.##")
-            drawZone(p, math.max(0.5, extraH * (0.4 + 0.6 * rel)), c, t, rel, false, rel >= 0.999)
+            float share = na(en.get(i)) or g == 0 ? na : en.get(i) / g
+            drawZone(p, math.max(0.5, extraH * (0.4 + 0.6 * rel)), c, fmtG(g) + "  " + str.tostring(p, "#,###.##"), rel, false, rel >= 0.999, share)
 
-    // --- key zones on top ---
     for [i, p] in kp
         float g   = kg.get(i)
         float rel = na(g) or maxAbs == 0 ? 0.5 : math.abs(g) / maxAbs
-        string t = kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##")
-        drawZone(p, keyH * (0.7 + 0.6 * rel), kc.get(i), t, rel, showMid, rel >= 0.999)
+        float share = na(g) or na(kd.get(i)) or g == 0 ? na : kd.get(i) / g
+        drawZone(p, keyH * (0.7 + 0.6 * rel), kc.get(i), kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##"), rel, showMid, rel >= 0.999, share)
 
 // ═════════════ REGIME ═════════════
-flipPx   = zeroGamma > 0 ? conv(zeroGamma) : na
 distFlip = close - flipPx
-atFlip   = math.abs(distFlip) <= keyH / 2
-posGamma = distFlip > 0
-regCol   = na(flipPx) ? color.gray : atFlip ? flipCol : posGamma ? posCol : negCol
+atFlip   = not na(flipPx) and math.abs(distFlip) <= keyH / 2
+regCol   = na(flipPx) ? color.gray : atFlip ? flipCol : aboveFlip ? posCol : negCol
 bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(regCol, 94) : na)
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 5, bgcolor=color.new(#0d1117, 10), frame_color=color.new(#30363d, 0), frame_width=1, border_color=color.new(#30363d, 0), border_width=1)
+var table tbl = table.new(pos, 2, 8, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+cellL(int r, string t) =>
+    tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
+cellR(int r, string t, color c) =>
+    tbl.cell(1, r, t, text_color=c, text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
 if showTbl and barstate.islast
-    string regTxt = na(flipPx) ? "Set gamma flip" : atFlip ? "AT FLIP · neutral" : posGamma ? "POSITIVE γ · chop/fade" : "NEGATIVE γ · trend/fast"
-    string srcName = syminfo.ticker(srcTicker)
-    string convTxt = convMode == "Same as chart" ? "none" : convMode == "Manual offset (pts)" ? (manualOff >= 0 ? "+" : "") + str.tostring(manualOff) + " pts" : "×" + str.tostring(useRat, "#.#####") + (convMode == "Live ratio (moves)" ? " live" : na(lockRat) ? " (waiting for lock)" : " locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York"))
+    string regTxt = na(flipPx) ? "Set gamma flip" : atFlip ? "AT FLIP · neutral" : aboveFlip ? "POSITIVE γ · chop/fade" : "NEGATIVE γ · trend/fast"
+    float basisPts = conv(zeroGamma > 0 ? zeroGamma : 20000) - (zeroGamma > 0 ? zeroGamma : 20000)
     tbl.cell(0, 0, "PP GEX", text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(posCol, 55))
-    tbl.cell(1, 0, srcName + " → " + syminfo.ticker, text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(negCol, 55), text_halign=text.align_right)
-    tbl.cell(0, 1, "Regime", text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
-    tbl.cell(1, 1, regTxt, text_color=regCol, text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
-    tbl.cell(0, 2, "To flip", text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
-    tbl.cell(1, 2, na(flipPx) ? "—" : (distFlip > 0 ? "+" : "") + str.tostring(distFlip, format.mintick) + " pts", text_color=regCol, text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
-    tbl.cell(0, 3, "Convert", text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
-    tbl.cell(1, 3, convTxt, text_color=color.new(color.white, 10), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
-    tbl.cell(0, 4, "Levels", text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
-    tbl.cell(1, 4, useAuto ? "auto · " + AUTO_STAMP : "manual", text_color=color.new(color.white, 10), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
+    tbl.cell(1, 0, (useAuto ? "NDX+QQQ" : "manual") + " → " + syminfo.ticker, text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(negCol, 55), text_halign=text.align_right)
+    cellL(1, "Mode")
+    cellR(1, isZ ? "0DTE · " + Z_EXP : "All expirations", color.white)
+    cellL(2, "Regime")
+    cellR(2, regTxt + (na(netGex) ? "" : " · " + (netGex >= 0 ? "+" : "") + str.tostring(netGex, "#.##") + "B"), regCol)
+    cellL(3, "To flip")
+    cellR(3, na(flipPx) ? "—" : (distFlip > 0 ? "+" : "") + str.tostring(distFlip, format.mintick) + " pts", regCol)
+    cellL(4, "Basis")
+    cellR(4, (basisPts >= 0 ? "+" : "") + str.tostring(basisPts, "#.#") + " pts" + (na(lockRat) ? " (live)" : " · locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York")), color.new(color.white, 10))
+    cellL(5, "Levels")
+    cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
+    cellL(6, "Signals")
+    cellR(6, sigOn ? str.tostring(sigCount) + " of " + str.tostring(maxPerDay) + " this session" + (tDir != 0 ? " · in trade" : "") : "OFF", sigOn ? color.white : color.gray)
+    cellL(7, "Last")
+    cellR(7, lastTxt == "—" ? "—" : str.substring(lastTxt, 7, math.min(str.length(lastTxt), 60)) + (lastRes != "" ? "  " + lastRes : ""), color.new(color.white, 10))

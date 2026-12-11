@@ -27,7 +27,7 @@ jobs:
       - name: Calculate GEX levels
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-        run: python pp_gex.py "^NDX" 7 --auto
+        run: python pp_gex.py --auto
 
       - name: Save results
         run: |
