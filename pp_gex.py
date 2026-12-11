@@ -86,12 +86,12 @@ def fetch_chains(tk):
         df = pd.concat(rows, ignore_index=True)
         df["oi"] = pd.to_numeric(df["oi"], errors="coerce").fillna(0).astype(float)
         df["iv"] = pd.to_numeric(df["iv"], errors="coerce").fillna(0).astype(float)
-        # Cap open-interest outliers (bad Yahoo prints) at 10x this chain's 98th percentile.
+        # Cap open-interest outliers (bad Yahoo prints) at 25x this chain's 98th percentile.
         for kind in ("call", "put"):
             m = df["type"] == kind
             oi = df.loc[m, "oi"].fillna(0)
             if (oi > 0).sum() >= 10:
-                cap = max(10 * float(oi[oi > 0].quantile(0.98)), 1000.0)
+                cap = max(25 * float(oi[oi > 0].quantile(0.98)), 1000.0)
                 bad = oi > cap
                 if bad.any():
                     for _, r in df.loc[m & bad].iterrows():
