@@ -59,6 +59,11 @@ lblOff    = input.int(2, "Label distance from last bar", minval=0, maxval=100, g
 showSrc   = input.bool(true, "Source bars (NDX vs QQQ)", group=grpSty)
 srcBarLen = input.int(14, "Source bar max length (bars)", minval=3, maxval=80, group=grpSty)
 showMid   = input.bool(true, "Exact-price line in key zones", group=grpSty)
+showBat   = input.bool(true, "Battle zone around flip", group=grpSty, tooltip="The area around the gamma flip where dealers switch sides. Price inside it tends to chop and whipsaw until one side wins.")
+batW      = input.float(35.0, "Battle zone half-width (pts)", minval=1, group=grpSty)
+batCol    = input.color(#FFD400, "Battle zone color", group=grpSty)
+showWF    = input.bool(true, "Wall fight box (call & put walls close)", group=grpSty)
+wfDist    = input.float(150.0, "Wall fight when walls within (pts)", minval=10, group=grpSty)
 showGlow  = input.bool(true, "Neon glow", group=grpSty)
 glowAmt   = input.int(2, "Glow size", minval=1, maxval=4, group=grpSty)
 showBg    = input.bool(false, "Tint background by regime", group=grpSty)
@@ -164,6 +169,15 @@ if barstate.islast
         lb.delete()
     lbs.clear()
 
+    // battle zones (drawn first so level zones sit on top)
+    if showBat and not na(flipPx)
+        bxs.push(box.new(leftT, flipPx + batW, rightT, flipPx - batW, xloc=xloc.bar_time, border_color=color.new(batCol, 15), border_width=2, border_style=line.style_dashed, bgcolor=color.new(batCol, 93), text="⚔ BATTLE ZONE  " + str.tostring(flipPx - batW, "#,###") + " – " + str.tostring(flipPx + batW, "#,###"), text_color=color.new(batCol, 10), text_size=size.small, text_halign=text.align_left, text_valign=text.align_top, text_font_family=font.family_monospace))
+    if showWF and callWall > 0 and putWall > 0
+        float cwP = conv(callWall)
+        float pwP = conv(putWall)
+        if math.abs(cwP - pwP) <= wfDist and math.abs(cwP - pwP) > mergeDist
+            bxs.push(box.new(leftT, math.max(cwP, pwP), rightT, math.min(cwP, pwP), xloc=xloc.bar_time, border_color=color.new(batCol, 35), border_width=1, border_style=line.style_dotted, bgcolor=color.new(batCol, 96), text="⚔ WALL FIGHT", text_color=color.new(batCol, 30), text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom, text_font_family=font.family_monospace))
+
     float maxAbs = 0.0
     for g in eg
         maxAbs := math.max(maxAbs, math.abs(g))
@@ -223,8 +237,8 @@ if barstate.islast
 
 // ═════════════ REGIME ═════════════
 distFlip = close - flipPx
-atFlip   = not na(flipPx) and math.abs(distFlip) <= keyH / 2
-regCol   = na(flipPx) ? color.gray : atFlip ? flipCol : aboveFlip ? posCol : negCol
+atFlip   = not na(flipPx) and math.abs(distFlip) <= (showBat ? batW : keyH / 2)
+regCol   = na(flipPx) ? color.gray : atFlip ? (showBat ? batCol : flipCol) : aboveFlip ? posCol : negCol
 bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(regCol, 94) : na)
 
 // ═════════════ DASHBOARD ═════════════
@@ -235,7 +249,7 @@ cellL(int r, string t) =>
 cellR(int r, string t, color c) =>
     tbl.cell(1, r, t, text_color=c, text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
 if showTbl and barstate.islast
-    string regTxt = na(flipPx) ? "Set gamma flip" : atFlip ? "AT FLIP · neutral" : aboveFlip ? "POSITIVE γ · chop/fade" : "NEGATIVE γ · trend/fast"
+    string regTxt = na(flipPx) ? "Set gamma flip" : atFlip ? (showBat ? "⚔ BATTLE ZONE · whipsaw" : "AT FLIP · neutral") : aboveFlip ? "POSITIVE γ · chop/fade" : "NEGATIVE γ · trend/fast"
     float basisPts = conv(zeroGamma > 0 ? zeroGamma : 20000) - (zeroGamma > 0 ? zeroGamma : 20000)
     tbl.cell(0, 0, "PP GEX", text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(posCol, 55))
     tbl.cell(1, 0, (useAuto ? "NDX+QQQ" : "manual") + " → " + syminfo.ticker, text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(negCol, 55), text_halign=text.align_right)
