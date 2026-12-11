@@ -32,6 +32,8 @@ MAX_DAYS = 30         # window for "All" and "Swing"
 BUCKET = 25.0         # NDX points per bucket when combining NDX + QQQ
 RANGE_PCT = 0.08      # strikes within +/- 8% of spot
 TOP_N = 14            # strikes kept for the indicator
+EXT_N = 2             # extenders beyond each wall
+FOCUS_N = 3           # focus levels per set
 RISK_FREE = 0.04
 HERE = os.path.dirname(os.path.abspath(__file__))
 ET = ZoneInfo("America/New_York")
@@ -136,12 +138,25 @@ def build_set(cn, cq, s_n, s_q, mode):
         i = flips[np.argmin(np.abs(xs[flips] - s_n))]
         flip = float(xs[i] - ys[i] * (xs[i + 1] - xs[i]) / (ys[i + 1] - ys[i]))
 
+    cw, pw = float(near["call"].idxmax()), float(near["put"].idxmin())
+    upper, lower = max(cw, pw), min(cw, pw)
+    wide = piv[(piv.index >= s_n * (1 - RANGE_PCT * 1.5)) & (piv.index <= s_n * (1 + RANGE_PCT * 1.5))]
+    floor_ = 0.10 * float(near["net"].abs().max() or 1)
+
+    def ext(side):
+        d = wide[wide.index > upper] if side == "up" else wide[wide.index < lower]
+        d = d[d["net"].abs() >= floor_]
+        d = d.reindex(d["net"].abs().sort_values(ascending=False).index).head(EXT_N)
+        return [[float(b), round(float(r.net) / 1e6)] for b, r in d.iterrows()]
+
     top = near.reindex(near["net"].abs().sort_values(ascending=False).index).head(TOP_N)
     strikes = [[float(b), round(float(r.net) / 1e6), round(float(r.ndx) / 1e6)]
                for b, r in top.sort_index(ascending=False).iterrows()]
     return {
-        "call_wall": float(near["call"].idxmax()),
-        "put_wall": float(near["put"].idxmin()),
+        "call_wall": cw,
+        "put_wall": pw,
+        "ext_up": ext("up"),
+        "ext_dn": ext("dn"),
         "flip": round(flip, 2),
         "total_gex_b": round(float(ys[np.argmin(np.abs(xs - s_n))]) / 1e9, 3),
         "expirations": sorted(set(en + eq)),
@@ -149,11 +164,60 @@ def build_set(cn, cq, s_n, s_q, mode):
     }
 
 
+def atm_iv(chains, spot):
+    """Median IV of strikes within 1% of spot on the first expiry at least half a day out."""
+    pick = [c for c in chains if c[1] >= 0.5] or chains
+    if not pick:
+        return None
+    df = pick[0][2]
+    d = df[(abs(df["strike"] - spot) / spot <= 0.01) & (df["iv"] > 0.03) & (df["iv"] < 1.5)]
+    return float(d["iv"].median()) if len(d) else None
+
+
+def expected_move(cn, cq, s_n, s_q):
+    ivs = [v for v in (atm_iv(cn, s_n), atm_iv(cq, s_q)) if v]
+    if not ivs:
+        return 0.0, 0.0
+    iv = float(np.median(ivs))
+    return round(iv, 4), round(s_n * iv / math.sqrt(252), 1)
+
+
+def focus_levels(st, zero, swing, spot, em):
+    """Score strikes where independent signals stack; keep the best FOCUS_N."""
+    if not st["strikes"]:
+        return []
+    mx = max(abs(n) for _, n, _ in st["strikes"]) or 1
+    def has(set_, k, sign):
+        return any(abs(k2 - k) <= BUCKET and n2 * sign > 0 for k2, n2, _ in set_["strikes"])
+    out = []
+    for k, n, d in st["strikes"]:
+        tags, score = [], 40 * abs(n) / mx
+        q = n - d
+        if d * q > 0 and min(abs(d), abs(q)) >= 0.2 * abs(n):
+            score += 25; tags.append("NDX&QQQ")
+        if has(zero, k, n) and has(swing, k, n):
+            score += 20; tags.append("0DTE&SWING")
+        if em > 0 and min(abs(k - (spot + em)), abs(k - (spot - em))) <= 0.25 * em:
+            score += 15; tags.append("EM EDGE")
+        if k in (st["call_wall"], st["put_wall"]):
+            score += 10; tags.append("WALL")
+        if em > 0 and abs(k - spot) > 2.5 * em:
+            score *= 0.5
+        if score >= 35:
+            out.append([k, round(score), "/".join(tags) or "SIZE"])
+    out.sort(key=lambda x: -x[1])
+    return out[:FOCUS_N]
+
+
 def compute():
     ndx, qqq = yf.Ticker("^NDX"), yf.Ticker("QQQ")
     s_n, s_q = spot_of(ndx), spot_of(qqq)
     cn, cq = fetch_chains(ndx), fetch_chains(qqq)
     now = datetime.now(ET)
+    em_iv, em_pts = expected_move(cn, cq, s_n, s_q)
+    sets = {m: build_set(cn, cq, s_n, s_q, m) for m in ("all", "zero", "swing")}
+    for m in sets:
+        sets[m]["focus"] = focus_levels(sets[m], sets["zero"], sets["swing"], s_n, em_pts)
     return {
         "updated_et": now.strftime("%Y-%m-%d %H:%M ET"),
         "updated_ms": int(now.timestamp() * 1000),
@@ -161,9 +225,11 @@ def compute():
         "ndx_spot": round(s_n, 2),
         "qqq_spot": round(s_q, 2),
         "bucket": BUCKET,
-        "all": build_set(cn, cq, s_n, s_q, "all"),
-        "zero_dte": build_set(cn, cq, s_n, s_q, "zero"),
-        "swing": build_set(cn, cq, s_n, s_q, "swing"),
+        "em_iv": em_iv,
+        "em_pts": em_pts,
+        "all": sets["all"],
+        "zero_dte": sets["zero"],
+        "swing": sets["swing"],
     }
 
 
@@ -171,14 +237,26 @@ def strike_line(st):
     return ", ".join(f"{k:g}:{n}:{d}" for k, n, d in st["strikes"])
 
 
+def ext_line(lst):
+    return ", ".join(f"{k:g}:{n}" for k, n in lst)
+
+
+def focus_line(lst):
+    return "; ".join(f"{k:g}:{sc}:{t}" for k, sc, t in lst)
+
+
 def print_report(lv):
     print(f"\n=== NDX+QQQ GEX | NDX {lv['ndx_spot']:,.2f} | QQQ {lv['qqq_spot']:.2f} | {lv['updated_et']} ===")
+    print(f"Expected move (1 day, 1 sigma): +/-{lv['em_pts']:,.1f} NDX pts  (ATM IV {lv['em_iv']*100:.1f}%)")
     for name, key in (("ALL (30 DAYS)", "all"), ("0DTE / NEAREST", "zero_dte"), ("SWING (EX-0DTE)", "swing")):
         st = lv[key]
         print(f"\n[{name}]  expirations: {', '.join(st['expirations'])}")
         print(f"  Net GEX {st['total_gex_b']:+.2f}B | Call wall {st['call_wall']:g} | Put wall {st['put_wall']:g} | Flip {st['flip']:,.2f}")
         for k, n, d in st["strikes"]:
             print(f"    {k:>8g}  {n:>+6}M  (NDX {d:+}M / QQQ {n - d:+}M)")
+        print(f"  Extenders up: {ext_line(st['ext_up']) or '-'} | down: {ext_line(st['ext_dn']) or '-'}")
+        for i, (k, sc, t) in enumerate(st["focus"], 1):
+            print(f"  FOCUS {i}: {k:g}  score {sc}  [{t}]")
 
 
 def render_pine(lv):
@@ -194,7 +272,12 @@ def render_pine(lv):
         "{{Z_EXP}}": z["expirations"][0] if z["expirations"] else "",
         "{{S_CW}}": f"{w['call_wall']:.2f}", "{{S_PW}}": f"{w['put_wall']:.2f}",
         "{{S_FLIP}}": f"{w['flip']:.2f}", "{{S_NET}}": f"{w['total_gex_b']:.3f}", "{{S_EXTRA}}": strike_line(w),
+        "{{EM_PTS}}": f"{lv['em_pts']:.1f}", "{{EM_IV}}": f"{lv['em_iv']:.4f}",
     }
+    for pre, st in (("A", a), ("Z", z), ("S", w)):
+        rep[f"{{{{{pre}_EXTU}}}}"] = ext_line(st["ext_up"])
+        rep[f"{{{{{pre}_EXTD}}}}"] = ext_line(st["ext_dn"])
+        rep[f"{{{{{pre}_FOCUS}}}}"] = focus_line(st["focus"])
     for k, v in rep.items():
         code = code.replace(k, v)
     with open(os.path.join(HERE, "PP_GEX_Zones.pine"), "w", encoding="utf-8") as f:
@@ -207,9 +290,11 @@ def post_discord(lv):
         return
     def block(title, st):
         reg = "POSITIVE γ" if st["total_gex_b"] > 0 else "NEGATIVE γ"
+        foc = " · ".join(f"F{i} **{k:,.0f}**" for i, (k, _, _) in enumerate(st["focus"], 1))
         return (f"**{title}** · Net {st['total_gex_b']:+.2f}B · {reg}\n"
-                f"🔵 Call wall **{st['call_wall']:,.0f}** · 🟠 Put wall **{st['put_wall']:,.0f}** · ⚪ Flip **{st['flip']:,.2f}**")
-    msg = (f"**NDX+QQQ GEX levels** · {lv['updated_et']}\nNDX {lv['ndx_spot']:,.2f} · QQQ {lv['qqq_spot']:.2f}\n\n"
+                f"🔵 Call wall **{st['call_wall']:,.0f}** · 🟠 Put wall **{st['put_wall']:,.0f}** · ⚪ Flip **{st['flip']:,.2f}**"
+                + (f"\n🎯 {foc}" if foc else ""))
+    msg = (f"**NDX+QQQ GEX levels** · {lv['updated_et']}\nNDX {lv['ndx_spot']:,.2f} · QQQ {lv['qqq_spot']:.2f} · Exp move ±{lv['em_pts']:,.0f}\n\n"
            f"{block('0DTE / nearest', lv['zero_dte'])}\n\n{block('Swing (ex-0DTE, 30d)', lv['swing'])}\n\n{block('All (30d)', lv['all'])}\n\n"
            f"_Market information only, not financial advice._")
     req = urllib.request.Request(url, data=json.dumps({"content": msg[:1990]}).encode(),
