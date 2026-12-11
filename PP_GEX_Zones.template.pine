@@ -15,22 +15,28 @@ Z_FLIP      = {{Z_FLIP}}
 Z_NET       = {{Z_NET}}
 Z_EXTRA     = "{{Z_EXTRA}}"
 Z_EXP       = "{{Z_EXP}}"
+S_CW        = {{S_CW}}
+S_PW        = {{S_PW}}
+S_FLIP      = {{S_FLIP}}
+S_NET       = {{S_NET}}
+S_EXTRA     = "{{S_EXTRA}}"
 // ═════════════ END AUTO LEVELS ═════════════
 
 // ═════════════ ① LEVELS ═════════════
 grpLv     = "① Levels"
 useAuto   = input.bool(true, "Use auto levels (NDX + QQQ, updated by bot)", group=grpLv)
-expMode   = input.string("All expirations", "Expirations", options=["All expirations", "0DTE (nearest)"], group=grpLv, tooltip="All = every expiry in the next 7 days (bigger structure).\n0DTE = nearest expiry only (intraday pins and rejections). After 4 PM this is the next day's expiry.")
+expMode   = input.string("All (30 days)", "Expirations", options=["0DTE (nearest)", "Swing (ex-0DTE, 30 days)", "All (30 days)"], group=grpLv, tooltip="0DTE = nearest expiry only: intraday pins and rejections (after 4 PM this is the next day's expiry).\nSwing = everything except the nearest expiry, out to 30 days: the bigger structure underneath.\nAll = both together.")
 mCallWall = input.float(0.0, "Manual Call Wall", group=grpLv)
 mPutWall  = input.float(0.0, "Manual Put Wall", group=grpLv)
 mFlip     = input.float(0.0, "Manual Gamma Flip", group=grpLv)
 mExtra    = input.text_area("", "Manual strikes  (strike:GEX$M)", group=grpLv)
 isZ       = expMode == "0DTE (nearest)"
-callWall  = useAuto ? (isZ ? Z_CW : A_CW) : mCallWall
-putWall   = useAuto ? (isZ ? Z_PW : A_PW) : mPutWall
-zeroGamma = useAuto ? (isZ ? Z_FLIP : A_FLIP) : mFlip
-netGex    = useAuto ? (isZ ? Z_NET : A_NET) : na
-extraTxt  = useAuto ? (isZ ? Z_EXTRA : A_EXTRA) : mExtra
+isS       = expMode == "Swing (ex-0DTE, 30 days)"
+callWall  = useAuto ? (isZ ? Z_CW : isS ? S_CW : A_CW) : mCallWall
+putWall   = useAuto ? (isZ ? Z_PW : isS ? S_PW : A_PW) : mPutWall
+zeroGamma = useAuto ? (isZ ? Z_FLIP : isS ? S_FLIP : A_FLIP) : mFlip
+netGex    = useAuto ? (isZ ? Z_NET : isS ? S_NET : A_NET) : na
+extraTxt  = useAuto ? (isZ ? Z_EXTRA : isS ? S_EXTRA : A_EXTRA) : mExtra
 
 // ═════════════ ② CONVERSION ═════════════
 grpSrc    = "② Conversion to chart"
@@ -234,7 +240,7 @@ if showTbl and barstate.islast
     tbl.cell(0, 0, "PP GEX", text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(posCol, 55))
     tbl.cell(1, 0, (useAuto ? "NDX+QQQ" : "manual") + " → " + syminfo.ticker, text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(negCol, 55), text_halign=text.align_right)
     cellL(1, "Mode")
-    cellR(1, isZ ? "0DTE · " + Z_EXP : "All expirations", color.white)
+    cellR(1, isZ ? "0DTE · " + Z_EXP : isS ? "Swing · ex-0DTE, 30d" : "All · 30 days", color.white)
     cellL(2, "Regime")
     cellR(2, regTxt + (na(netGex) ? "" : " · " + (netGex >= 0 ? "+" : "") + str.tostring(netGex, "#.##") + "B"), regCol)
     cellL(3, "To flip")
