@@ -83,7 +83,13 @@ def fetch_chains(tk):
             p["type"] = kind
             p["T"] = days / 365
             rows.append(p)
-        out.append((exp, days, pd.concat(rows, ignore_index=True)))
+        df = pd.concat(rows, ignore_index=True)
+        # Yahoo often reports junk IVs (near 0 or huge) outside market hours, which blows up
+        # gamma. Replace them with this expiry's median of sensible IVs.
+        good = df["iv"].between(0.05, 2.0)
+        if good.any():
+            df.loc[~good, "iv"] = float(df.loc[good, "iv"].median())
+        out.append((exp, days, df))
     return out
 
 
