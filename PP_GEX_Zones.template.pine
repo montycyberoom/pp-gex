@@ -340,8 +340,10 @@ cellR(int r, string t, color c) =>
 if showTbl and barstate.islast
     string regTxt = na(flipPx) ? "Set gamma flip" : atFlip ? (showBat ? "⚔ BATTLE ZONE · whipsaw" : "AT FLIP · neutral") : aboveFlip ? "POSITIVE γ · chop/fade" : "NEGATIVE γ · trend/fast"
     float basisPts = conv(zeroGamma > 0 ? zeroGamma : 20000) - (zeroGamma > 0 ? zeroGamma : 20000)
-    tbl.cell(0, 0, "PP GEX", text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(posCol, 55))
-    tbl.cell(1, 0, (useAuto ? assetName + (assetOK ? "" : " (no data)") : "manual") + " → " + syminfo.ticker, text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(negCol, 55), text_halign=text.align_right)
+    // header follows the regime: blue = positive γ, orange = negative γ, yellow = battle zone
+    color hdrTxt = atFlip and showBat ? #05070d : color.white
+    tbl.cell(0, 0, "PP GEX", text_color=hdrTxt, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(regCol, 25))
+    tbl.cell(1, 0, (useAuto ? assetName + (assetOK ? "" : " (no data)") : "manual") + " → " + syminfo.ticker, text_color=hdrTxt, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(regCol, 45), text_halign=text.align_right)
     cellL(1, "Mode")
     cellR(1, isZ ? "0DTE · " + zExp : isS ? "Swing · ex-0DTE, 30d" : "All · 30 days", color.white)
     cellL(2, "Regime")
