@@ -239,6 +239,12 @@ def compute_asset(key):
     else:
         s_q, cq = s_n, []
     em_iv, em_pts = expected_move(cn, cq, s_n, s_q)
+    # Floor every IV at 70% of the real ATM IV. Short-dated quotes from Yahoo can show
+    # IVs of ~5% outside market hours, which makes gamma look several times too big.
+    if em_iv:
+        for chains in (cn, cq):
+            for _, _, df in chains:
+                df["iv"] = df["iv"].clip(lower=0.7 * em_iv)
     sets = {m: build_set(cn, cq, s_n, s_q, m) for m in ("all", "zero", "swing")}
     for m in sets:
         sets[m]["focus"] = focus_levels(sets[m], sets["zero"], sets["swing"], s_n, em_pts)
