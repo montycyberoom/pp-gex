@@ -38,28 +38,8 @@ srcTicker = input.symbol("NASDAQ:NDX", "Levels are in points of", group=grpSrc)
 convMode  = input.string("Lock at prev RTH close", "Convert", options=["Lock at prev RTH close", "Lock at RTH open", "Manual offset (pts)", "Same as chart"], group=grpSrc, tooltip="Locked = the NQ/NDX gap is frozen at the 4 PM close so zones never move overnight. A new lock is taken automatically after each close, including after a contract roll.")
 manualOff = input.float(0.0, "Manual offset (pts)", group=grpSrc)
 
-// ═════════════ ③ SIGNALS ═════════════
-grpSig    = "③ Signals"
-sigOn     = input.bool(true, "Signals ON", group=grpSig)
-sigBR     = input.bool(true, "Break and retest", group=grpSig)
-sigFade   = input.bool(true, "Call wall fade (short, above flip only)", group=grpSig)
-sigFlush  = input.bool(true, "Flush bounce (long)", group=grpSig)
-brRegime  = input.bool(false, "Break and retest: only with the regime", group=grpSig, tooltip="On = longs only above the flip, shorts only below it.")
-maxPerDay = input.int(1, "Max signals per session", minval=1, maxval=10, group=grpSig)
-rthOnly   = input.bool(true, "Signals 9:30-15:30 ET only", group=grpSig)
-breakBuf  = input.float(2.0, "Break = close beyond level by (pts)", minval=0, group=grpSig)
-touchTol  = input.float(1.0, "Retest touch tolerance (pts)", minval=0, group=grpSig)
-stopPts   = input.float(20.0, "Stop beyond level (pts)", minval=1, group=grpSig)
-armBars   = input.int(30, "Retest within (bars)", minval=1, group=grpSig)
-fadeTol   = input.float(5.0, "Fade: touch within (pts) of call wall", minval=0, group=grpSig)
-flushPts  = input.float(120.0, "Flush: drop size (pts)", minval=10, group=grpSig)
-flushLook = input.int(12, "Flush: within (bars)", minval=2, group=grpSig)
-flushStop = input.float(25.0, "Flush: fixed stop below level (pts)", minval=5, group=grpSig)
-flushTgt  = input.float(80.0, "Flush: target (pts)", minval=10, group=grpSig)
-showTrade = input.bool(true, "Draw entry / stop / target", group=grpSig)
-
-// ═════════════ ④ STYLE ═════════════
-grpSty    = "④ Style"
+// ═════════════ ③ STYLE ═════════════
+grpSty    = "③ Style"
 posCol    = input.color(#00D4FF, "Call / positive γ", group=grpSty)
 negCol    = input.color(#FF7A00, "Put / negative γ", group=grpSty)
 flipCol   = input.color(#F5F5FF, "Gamma flip", group=grpSty)
@@ -109,7 +89,6 @@ if newDay
 leftT    = nz(dayStart, time)
 rightT   = time + padBars * timeframe.in_seconds() * 1000
 barMs    = timeframe.in_seconds() * 1000
-sigFrom  = useAuto ? AUTO_TS : leftT
 
 // ═════════════ HELPERS ═════════════
 fmtG(float g) =>
@@ -143,7 +122,7 @@ drawZone(float px, float h, color col, string txt, float rel, bool mid, bool top
     if mid
         lns.push(line.new(leftT, px, rightT, px, xloc=xloc.bar_time, color=color.new(col, 10), width=1, style=line.style_dotted))
 
-// ═════════════ PARSE LEVELS (every bar, used by signals too) ═════════════
+// ═════════════ PARSE LEVELS ═════════════
 parseStrikes(string txt) =>
     float[] ks = array.new<float>()
     float[] gs = array.new<float>()
@@ -164,124 +143,8 @@ parseStrikes(string txt) =>
 
 [es, eg, en] = parseStrikes(extraTxt)
 
-// signal levels in chart prices, sorted
-var float[] sigLv = array.new<float>()
-sigLv.clear()
-for k in es
-    sigLv.push(conv(k))
-for v in array.from(callWall, putWall, zeroGamma)
-    if v > 0
-        sigLv.push(conv(v))
-sigLv.sort()
-
 flipPx = zeroGamma > 0 ? conv(zeroGamma) : na
-cwPx   = callWall > 0 ? conv(callWall) : na
-pwPx   = putWall > 0 ? conv(putWall) : na
 aboveFlip = not na(flipPx) and close > flipPx
-belowFlip = not na(flipPx) and close < flipPx
-
-// ═════════════ SIGNAL ENGINE ═════════════
-sessOk  = rthOnly ? not na(time(timeframe.period, "0930-1530", "America/New_York")) : true
-liveWin = time >= sigFrom and sessOk
-hiN     = ta.highest(high, flushLook)
-
-var int   sigCount = 0
-var int   lastSess = na
-if newDay or (useAuto and time >= AUTO_TS and nz(lastSess) < AUTO_TS)
-    sigCount := 0
-    lastSess := time
-
-// break-and-retest arming
-var int   armDir = 0
-var float armLvl = na
-var int   armBar = na
-
-// active trade tracking
-var int    tDir = 0
-var float  tEntry = na
-var float  tStop = na
-var float  tTgt = na
-var string tName = ""
-var label  tLbl = na
-var string lastTxt = "—"
-var string lastRes = ""
-
-nextAbove(float p) =>
-    float r = na
-    for v in sigLv
-        if v > p + 1 and na(r)
-            r := v
-    r
-nextBelow(float p) =>
-    float r = na
-    for v in sigLv
-        if v < p - 1
-            r := v
-    r
-
-fire(int dir, string name, float entry, float stop, float tgt) =>
-    string arrowTxt = name + (dir > 0 ? " · long" : " · short")
-    label l = label.new(bar_index, dir > 0 ? low : high, arrowTxt, style=dir > 0 ? label.style_label_up : label.style_label_down, color=color.new(dir > 0 ? #22C55E : #FF3B5C, 10), textcolor=color.white, size=size.small, text_font_family=font.family_monospace)
-    if showTrade
-        line.new(bar_index, entry, bar_index + 20, entry, color=color.new(color.white, 20), width=1)
-        line.new(bar_index, stop, bar_index + 20, stop, color=color.new(#FF3B5C, 0), width=1, style=line.style_dashed)
-        line.new(bar_index, tgt, bar_index + 20, tgt, color=color.new(#22C55E, 0), width=1, style=line.style_dashed)
-    float rr = math.abs(tgt - entry) / math.max(0.25, math.abs(entry - stop))
-    string msg = "PP GEX " + arrowTxt + " " + syminfo.ticker + " @ " + str.tostring(entry, format.mintick) + " | stop " + str.tostring(stop, format.mintick) + " | target " + str.tostring(tgt, format.mintick) + " | " + str.tostring(rr, "#.#") + "R"
-    alert(msg, alert.freq_once_per_bar_close)
-    [l, msg]
-
-canFire = sigOn and liveWin and tDir == 0 and sigCount < maxPerDay and sigLv.size() > 0
-
-// outcome of the active signal
-if tDir != 0
-    bool hitStop = tDir > 0 ? low <= tStop : high >= tStop
-    bool hitTgt  = tDir > 0 ? high >= tTgt : low <= tTgt
-    bool eod     = rthOnly and not na(time(timeframe.period, "1555-1600", "America/New_York"))
-    if hitStop or hitTgt or eod
-        string res = hitStop ? "✗ stopped" : hitTgt ? "✓ target" : "closed EOD"
-        lastRes := res
-        if not na(tLbl)
-            tLbl.set_text(tLbl.get_text() + "  " + (hitStop ? "✗" : hitTgt ? "✓" : "•"))
-        tDir := 0
-
-// break and retest
-if canFire and sigBR
-    for L in sigLv
-        if close[1] <= L and close > L + breakBuf
-            armDir := 1
-            armLvl := L
-            armBar := bar_index
-        else if close[1] >= L and close < L - breakBuf
-            armDir := -1
-            armLvl := L
-            armBar := bar_index
-if armDir != 0 and (bar_index - armBar > armBars or not canFire)
-    armDir := 0
-if canFire and sigBR and armDir != 0 and bar_index > armBar
-    bool okReg = not brRegime or (armDir > 0 ? aboveFlip : belowFlip)
-    if armDir > 0 and low <= armLvl + touchTol and close > armLvl - stopPts and okReg
-        float tg = nz(nextAbove(armLvl), armLvl + 2 * stopPts)
-        [l, m] = fire(1, "B&R", armLvl + touchTol, armLvl - stopPts, tg)
-        tDir := 1, tEntry := armLvl + touchTol, tStop := armLvl - stopPts, tTgt := tg, tLbl := l, lastTxt := m, sigCount += 1, armDir := 0
-    else if armDir < 0 and high >= armLvl - touchTol and close < armLvl + stopPts and okReg
-        float tg = nz(nextBelow(armLvl), armLvl - 2 * stopPts)
-        [l, m] = fire(-1, "B&R", armLvl - touchTol, armLvl + stopPts, tg)
-        tDir := -1, tEntry := armLvl - touchTol, tStop := armLvl + stopPts, tTgt := tg, tLbl := l, lastTxt := m, sigCount += 1, armDir := 0
-
-// call wall fade (short only, above flip)
-if canFire and sigFade and tDir == 0 and not na(cwPx) and aboveFlip
-    if high >= cwPx - fadeTol and close < cwPx and close[1] < cwPx - fadeTol
-        float tg = nz(nextBelow(cwPx), flipPx)
-        [l, m] = fire(-1, "CW fade", close, cwPx + stopPts, tg)
-        tDir := -1, tEntry := close, tStop := cwPx + stopPts, tTgt := tg, tLbl := l, lastTxt := m, sigCount += 1
-
-// flush bounce (long, fixed stop)
-if canFire and sigFlush and tDir == 0 and hiN - low >= flushPts
-    float lv = nextBelow(close)
-    if not na(lv) and low < lv and close > lv
-        [l, m] = fire(1, "Flush", close, lv - flushStop, close + flushTgt)
-        tDir := 1, tEntry := close, tStop := lv - flushStop, tTgt := close + flushTgt, tLbl := l, lastTxt := m, sigCount += 1
 
 // ═════════════ DRAW ZONES ═════════════
 if barstate.islast
@@ -360,7 +223,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 8, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 6, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -380,7 +243,3 @@ if showTbl and barstate.islast
     cellR(4, (basisPts >= 0 ? "+" : "") + str.tostring(basisPts, "#.#") + " pts" + (na(lockRat) ? " (live)" : " · locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York")), color.new(color.white, 10))
     cellL(5, "Levels")
     cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
-    cellL(6, "Signals")
-    cellR(6, sigOn ? str.tostring(sigCount) + " of " + str.tostring(maxPerDay) + " this session" + (tDir != 0 ? " · in trade" : "") : "OFF", sigOn ? color.white : color.gray)
-    cellL(7, "Last")
-    cellR(7, lastTxt == "—" ? "—" : str.substring(lastTxt, 7, math.min(str.length(lastTxt), 60)) + (lastRes != "" ? "  " + lastRes : ""), color.new(color.white, 10))
