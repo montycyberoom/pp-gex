@@ -33,6 +33,6 @@ jobs:
         run: |
           git config user.name "pp-gex-bot"
           git config user.email "pp-gex-bot@users.noreply.github.com"
-          git add levels.json PP_GEX_Zones.pine
+          git add levels.json PP_GEX_Zones.pine levels_latest.json 2>/dev/null || git add levels.json PP_GEX_Zones.pine
           git diff --cached --quiet || git commit -m "GEX levels $(TZ=America/New_York date '+%Y-%m-%d %H:%M ET')"
           git push

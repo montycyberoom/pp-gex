@@ -324,7 +324,7 @@ def print_report(lv):
 
 def auto_block(lv):
     """Pine constants for every market and mode."""
-    out = [f'AUTO_STAMP  = "{lv["updated_et"]}"', f"AUTO_TS     = {lv['updated_ms']}"]
+    out = [f'AUTO_STAMP  = "{lv.get("levels_from", lv["updated_et"])}"', f"AUTO_TS     = {lv['updated_ms']}"]
     empty = {"call_wall": 0, "put_wall": 0, "flip": 0, "total_gex_b": 0, "strikes": [], "ext_up": [],
              "ext_dn": [], "focus": [], "expirations": []}
     for key in ASSETS:
@@ -371,15 +371,44 @@ def post_discord(lv):
     urllib.request.urlopen(req, timeout=20)
 
 
+def in_session(now):
+    """Regular session, Mon-Fri 9:30-16:00 ET: levels are frozen during it."""
+    m = now.hour * 60 + now.minute
+    return now.weekday() < 5 and 9 * 60 + 30 <= m < 16 * 60
+
+
 def main():
     lv = compute()
     print_report(lv)
-    if AUTO:
-        with open(os.path.join(HERE, "levels.json"), "w", encoding="utf-8") as f:
+    if not AUTO:
+        return
+    path = os.path.join(HERE, "levels.json")
+    now = datetime.now(ET)
+    prev = None
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            prev = json.load(f)
+    prev_from = (prev or {}).get("levels_from", (prev or {}).get("updated_et", ""))
+    if in_session(now) and prev and prev_from[:10] == now.strftime("%Y-%m-%d") and "assets" in prev:
+        # Session lock: keep today's pre-market levels (and expected move) until 4 PM so the
+        # zones never shift under an open chart. The fresh numbers go to levels_latest.json.
+        with open(os.path.join(HERE, "levels_latest.json"), "w", encoding="utf-8") as f:
             json.dump(lv, f, indent=2)
-        render_pine(lv)
-        post_discord(lv)
-        print("\nlevels.json and PP_GEX_Zones.pine updated.")
+        out = dict(prev)
+        out["updated_et"], out["updated_ms"] = lv["updated_et"], lv["updated_ms"]
+        out["levels_from"] = prev_from
+        out["locked"] = True
+        print(f"\nSession lock: keeping levels from {prev_from}; fresh run saved to levels_latest.json.")
+    else:
+        out = dict(lv)
+        out["levels_from"] = lv["updated_et"]
+        out["locked"] = False
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=2)
+    render_pine(out)
+    if not out["locked"]:
+        post_discord(out)
+    print("levels.json and PP_GEX_Zones.pine updated.")
 
 
 if __name__ == "__main__":
