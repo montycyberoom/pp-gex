@@ -147,6 +147,7 @@ def build_set(cn, cq, s_n, s_q, mode):
         d = wide[wide.index > upper] if side == "up" else wide[wide.index < lower]
         d = d[d["net"].abs() >= floor_]
         d = d.reindex(d["net"].abs().sort_values(ascending=False).index).head(EXT_N)
+        d = d.sort_index(ascending=(side == "up"))          # EXT 1 = first one past the wall
         return [[float(b), round(float(r.net) / 1e6)] for b, r in d.iterrows()]
 
     top = near.reindex(near["net"].abs().sort_values(ascending=False).index).head(TOP_N)
@@ -165,13 +166,15 @@ def build_set(cn, cq, s_n, s_q, mode):
 
 
 def atm_iv(chains, spot):
-    """Median IV of strikes within 1% of spot on the first expiry at least half a day out."""
-    pick = [c for c in chains if c[1] >= 0.5] or chains
-    if not pick:
-        return None
-    df = pick[0][2]
-    d = df[(abs(df["strike"] - spot) / spot <= 0.01) & (df["iv"] > 0.03) & (df["iv"] < 1.5)]
-    return float(d["iv"].median()) if len(d) else None
+    """Median ATM IV (strikes within 1% of spot) across expiries 5+ days out.
+    Same-day / next-day IV from Yahoo is unreliable outside market hours."""
+    pick = [c for c in chains if c[1] >= 5] or [c for c in chains if c[1] >= 0.5] or chains
+    vals = []
+    for _, _, df in pick[:4]:
+        d = df[(abs(df["strike"] - spot) / spot <= 0.01) & (df["iv"] > 0.05) & (df["iv"] < 0.9)]
+        if len(d):
+            vals.append(float(d["iv"].median()))
+    return float(np.median(vals)) if vals else None
 
 
 def expected_move(cn, cq, s_n, s_q):
