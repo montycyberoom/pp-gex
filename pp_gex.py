@@ -84,6 +84,17 @@ def fetch_chains(tk):
             p["T"] = days / 365
             rows.append(p)
         df = pd.concat(rows, ignore_index=True)
+        # Cap open-interest outliers (bad Yahoo prints) at 5x this chain's 98th percentile.
+        for kind in ("call", "put"):
+            m = df["type"] == kind
+            oi = df.loc[m, "oi"].fillna(0)
+            if (oi > 0).sum() >= 10:
+                cap = max(5 * float(oi[oi > 0].quantile(0.98)), 1000.0)
+                bad = oi > cap
+                if bad.any():
+                    for _, r in df.loc[m & bad].iterrows():
+                        print(f"  capped OI {tk.ticker} {exp} {kind} {r.strike:g}: {r.oi:,.0f} -> {cap:,.0f}")
+                    df.loc[m & bad, "oi"] = cap
         # Yahoo often reports junk IVs (near 0 or huge) outside market hours, which blows up
         # gamma. Replace them with this expiry's median of sensible IVs.
         good = df["iv"].between(0.05, 2.0)
