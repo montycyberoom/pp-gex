@@ -2,24 +2,35 @@
 indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=300, max_lines_count=200, max_labels_count=200)
 
 // ═════════════ AUTO LEVELS (written by the pp-gex bot, do not edit by hand) ═════════════
-AUTO_STAMP  = "2026-12-10 21:13 ET"
-AUTO_TS     = 1796955224737
+AUTO_STAMP  = "2026-12-10 22:34 ET"
+AUTO_TS     = 1796960093464
 A_CW        = 25850.00
 A_PW        = 26300.00
-A_FLIP      = 26913.45
-A_NET       = -5.825
-A_EXTRA     = "27000:-164:-164, 26700:-161:66, 26500:-304:-31, 26300:-761:-3, 26200:-328:-308, 26075:-520:-1, 26000:-344:-335, 25875:-409:-5, 25850:676:687, 25675:-325:-2, 25475:-551:-3, 25200:-242:-242, 25050:-303:-2, 24650:-241:-1"
+A_FLIP      = 26912.78
+A_NET       = -5.887
+A_EXTRA     = "27000:-165:-165, 26700:-165:63, 26500:-305:-31, 26300:-773:-3, 26200:-329:-309, 26075:-527:-1, 26000:-346:-337, 25875:-414:-5, 25850:678:689, 25675:-326:-2, 25475:-554:-3, 25200:-242:-242, 25050:-302:-2, 24650:-240:-1"
+A_EXTU      = "26500:-305, 26700:-165"
+A_EXTD      = "25475:-554, 25675:-326"
+A_FOCUS     = "26300:70:0DTE&SWING/WALL; 25050:51:0DTE&SWING/EM EDGE; 25475:49:0DTE&SWING"
 Z_CW        = 26700.00
 Z_PW        = 26300.00
-Z_FLIP      = 26769.36
-Z_NET       = -1.891
-Z_EXTRA     = "26700:22:67, 26500:-131:-2, 26300:-478:-3, 26175:-126:-2, 26075:-153:0, 26000:-27:-18, 25875:-113:-5, 25750:-129:-3, 25675:-27:-2, 25500:-27:-14, 25475:-238:-3, 25425:-19:-1, 25275:-23:0, 25050:-25:-2"
+Z_FLIP      = 26769.76
+Z_NET       = -1.936
+Z_EXTRA     = "26500:-132:-3, 26300:-489:-3, 26175:-130:-2, 26075:-158:-1, 26000:-28:-19, 25925:-19:0, 25875:-117:-5, 25750:-133:-3, 25675:-28:-2, 25500:-27:-14, 25475:-240:-3, 25425:-20:-1, 25275:-23:0, 25050:-24:-2"
 Z_EXP       = "2026-12-11"
+Z_EXTU      = ""
+Z_EXTD      = "25475:-240, 26075:-158"
+Z_FOCUS     = "26300:70:0DTE&SWING/WALL; 26000:47:NDX&QQQ/0DTE&SWING; 25500:47:NDX&QQQ/0DTE&SWING"
 S_CW        = 25850.00
 S_PW        = 26075.00
-S_FLIP      = 27005.29
-S_NET       = -3.934
-S_EXTRA     = "27000:-166:-168, 26700:-183:-1, 26500:-173:-28, 26300:-283:0, 26200:-314:-303, 26075:-367:-1, 26000:-316:-317, 25875:-296:0, 25850:683:688, 25675:-297:0, 25475:-314:0, 25200:-240:-240, 25050:-277:0, 24650:-235:0"
+S_FLIP      = 27006.89
+S_NET       = -3.951
+S_EXTRA     = "27000:-167:-169, 26700:-183:-1, 26500:-173:-28, 26300:-284:0, 26200:-316:-305, 26075:-369:-1, 26000:-318:-318, 25875:-297:0, 25850:686:690, 25675:-298:0, 25475:-315:0, 25200:-240:-240, 25050:-278:0, 24650:-235:0"
+S_EXTU      = "26200:-316, 26300:-284"
+S_EXTD      = "25475:-315, 25675:-298"
+S_FOCUS     = "26075:52:0DTE&SWING/WALL; 25050:51:0DTE&SWING/EM EDGE; 25850:50:WALL"
+EM_PTS      = 748.3
+EM_IV       = 0.4573
 // ═════════════ END AUTO LEVELS ═════════════
 
 // ═════════════ ① LEVELS ═════════════
@@ -37,6 +48,10 @@ putWall   = useAuto ? (isZ ? Z_PW : isS ? S_PW : A_PW) : mPutWall
 zeroGamma = useAuto ? (isZ ? Z_FLIP : isS ? S_FLIP : A_FLIP) : mFlip
 netGex    = useAuto ? (isZ ? Z_NET : isS ? S_NET : A_NET) : na
 extraTxt  = useAuto ? (isZ ? Z_EXTRA : isS ? S_EXTRA : A_EXTRA) : mExtra
+extUpTxt  = useAuto ? (isZ ? Z_EXTU : isS ? S_EXTU : A_EXTU) : ""
+extDnTxt  = useAuto ? (isZ ? Z_EXTD : isS ? S_EXTD : A_EXTD) : ""
+focusTxt  = useAuto ? (isZ ? Z_FOCUS : isS ? S_FOCUS : A_FOCUS) : ""
+emPtsSrc  = useAuto ? EM_PTS : 0.0
 
 // ═════════════ ② CONVERSION ═════════════
 grpSrc    = "② Conversion to chart"
@@ -70,6 +85,14 @@ showBg    = input.bool(false, "Tint background by regime", group=grpSty)
 showTbl   = input.bool(true, "Dashboard", group=grpSty)
 tblPos    = input.string("Top right", "Dashboard position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group=grpSty)
 
+// ═════════════ ④ FOCUS · EXTENDERS · EXPECTED MOVE ═════════════
+grpFx     = "④ Focus · Extenders · Expected move"
+showFoc   = input.bool(true, "Focus levels (F1–F3)", group=grpFx, tooltip="Up to three levels where independent signals stack: size, NDX and QQQ agreeing, 0DTE and Swing agreeing, sitting at the expected-move edge, or being a wall.")
+focCol    = input.color(#FFFFFF, "Focus ring", group=grpFx)
+showExt   = input.bool(true, "Extenders beyond the walls", group=grpFx, tooltip="The next big strikes past the walls: where price is likely to travel if a wall breaks.")
+showEM    = input.bool(true, "Expected move (±1σ day)", group=grpFx, tooltip="One-day 1σ range from ATM implied volatility, centred on the previous 4 PM close. About 68% of days stay inside it.")
+emCol     = input.color(#A78BFA, "Expected move color", group=grpFx)
+
 // ═════════════ LOCKED CONVERSION (measured on 1-minute bars) ═════════════
 ratioCalc() =>
     float s  = request.security(srcTicker, timeframe.period, close)
@@ -79,18 +102,33 @@ ratioCalc() =>
     bool startRth = rth and not rth[1]
     var float lk = na
     var int   lt = na
+    var float ac = na
+    if endRth
+        ac := close[1]
     if convMode == "Lock at prev RTH close" and endRth and not na(lr[1])
         lk := lr[1]
         lt := time[1]
     if convMode == "Lock at RTH open" and startRth and not na(lr)
         lk := lr
         lt := time
-    [lr, lk, lt]
+    [lr, lk, lt, ac]
 
-[liveRat, lockRat, lockTime] = request.security(syminfo.tickerid, "1", ratioCalc())
+[liveRat, lockRat, lockTime, anchorPx] = request.security(syminfo.tickerid, "1", ratioCalc())
 useRat = nz(lockRat, liveRat)
 conv(float x) =>
     convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x + manualOff : x * useRat
+
+emNQ = emPtsSrc > 0 ? conv(20000.0 + emPtsSrc) - conv(20000.0) : na
+emMid = nz(anchorPx, close)
+var float sHi = na
+var float sLo = na
+if na(sHi) or (not na(anchorPx) and anchorPx != nz(anchorPx[1], anchorPx))
+    sHi := high
+    sLo := low
+else
+    sHi := math.max(sHi, high)
+    sLo := math.min(sLo, low)
+emUsed = na(emNQ) or emNQ <= 0 ? na : math.max(sHi - emMid, emMid - sLo) / emNQ * 100
 
 // ═════════════ TIME ═════════════
 var int dayStart = na
@@ -153,6 +191,16 @@ parseStrikes(string txt) =>
     [ks, gs, ns]
 
 [es, eg, en] = parseStrikes(extraTxt)
+[xuK, xuG, xuN] = parseStrikes(extUpTxt)
+[xdK, xdG, xdN] = parseStrikes(extDnTxt)
+float[]  fK = array.new<float>()
+string[] fT = array.new<string>()
+if str.length(focusTxt) > 0
+    for part in str.split(focusTxt, ";")
+        kv = str.split(str.trim(part), ":")
+        if kv.size() >= 1 and not na(str.tonumber(kv.get(0)))
+            fK.push(str.tonumber(kv.get(0)))
+            fT.push(kv.size() >= 3 ? kv.get(2) : "")
 
 flipPx = zeroGamma > 0 ? conv(zeroGamma) : na
 aboveFlip = not na(flipPx) and close > flipPx
@@ -169,6 +217,9 @@ if barstate.islast
         lb.delete()
     lbs.clear()
 
+    // expected move (drawn first, widest box)
+    if showEM and not na(emNQ)
+        bxs.push(box.new(leftT, emMid + emNQ, rightT, emMid - emNQ, xloc=xloc.bar_time, border_color=color.new(emCol, 25), border_width=1, border_style=line.style_dashed, bgcolor=color.new(emCol, 97), text="EXPECTED MOVE ±" + str.tostring(emNQ, "#") + " (1σ)  " + str.tostring(emMid + emNQ, "#,###") + " / " + str.tostring(emMid - emNQ, "#,###"), text_color=color.new(emCol, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top, text_font_family=font.family_monospace))
     // battle zones (drawn first so level zones sit on top)
     if showBat and not na(flipPx)
         bxs.push(box.new(leftT, flipPx + batW, rightT, flipPx - batW, xloc=xloc.bar_time, border_color=color.new(batCol, 15), border_width=2, border_style=line.style_dashed, bgcolor=color.new(batCol, 93), text="⚔ BATTLE ZONE  " + str.tostring(flipPx - batW, "#,###") + " – " + str.tostring(flipPx + batW, "#,###"), text_color=color.new(batCol, 10), text_size=size.small, text_halign=text.align_left, text_valign=text.align_top, text_font_family=font.family_monospace))
@@ -187,9 +238,22 @@ if barstate.islast
     color[]  kc = array.new<color>()
     float[]  kg = array.new<float>()
     float[]  kd = array.new<float>()
+    string[] kf = array.new<string>()
     float[]  rawP = array.from(callWall, putWall, zeroGamma)
     string[] rawN = array.from("CALL WALL", "PUT WALL", "FLIP")
     color[]  rawC = array.from(posCol, negCol, flipCol)
+    float[]  rawG = array.from(float(na), float(na), float(na))
+    if showExt
+        for [i, k] in xuK
+            rawP.push(k)
+            rawN.push("EXT ↑" + str.tostring(i + 1))
+            rawC.push(xuG.get(i) >= 0 ? posCol : negCol)
+            rawG.push(xuG.get(i))
+        for [i, k] in xdK
+            rawP.push(k)
+            rawN.push("EXT ↓" + str.tostring(i + 1))
+            rawC.push(xdG.get(i) >= 0 ? posCol : negCol)
+            rawG.push(xdG.get(i))
     for [i, s] in rawP
         if s > 0
             float p = conv(s)
@@ -199,6 +263,8 @@ if barstate.islast
                 if math.abs(k - s) < 0.01
                     gAt := eg.get(j)
                     dAt := en.get(j)
+            if na(gAt)
+                gAt := rawG.get(i)
             int hit = -1
             for [j, q] in kp
                 if math.abs(q - p) <= mergeDist
@@ -215,6 +281,31 @@ if barstate.islast
                 kc.push(rawC.get(i))
                 kg.push(gAt)
                 kd.push(dAt)
+                kf.push("")
+
+    // focus levels: tag an existing key zone, or add the strike as a key zone
+    if showFoc
+        for [i, s] in fK
+            float p = conv(s)
+            int hit = -1
+            for [j, q] in kp
+                if math.abs(q - p) <= mergeDist and hit < 0
+                    hit := j
+            if hit >= 0
+                kf.set(hit, "F" + str.tostring(i + 1))
+            else
+                float gAt = na
+                float dAt = na
+                for [j, k] in es
+                    if math.abs(k - s) < 0.01
+                        gAt := eg.get(j)
+                        dAt := en.get(j)
+                kp.push(p)
+                kn.push(na(gAt) ? "LEVEL" : gAt >= 0 ? "+γ" : "−γ")
+                kc.push(na(gAt) or gAt >= 0 ? posCol : negCol)
+                kg.push(gAt)
+                kd.push(dAt)
+                kf.push("F" + str.tostring(i + 1))
 
     for [i, s] in es
         float g   = eg.get(i)
@@ -233,7 +324,11 @@ if barstate.islast
         float g   = kg.get(i)
         float rel = na(g) or maxAbs == 0 ? 0.5 : math.abs(g) / maxAbs
         float share = na(g) or na(kd.get(i)) or g == 0 ? na : kd.get(i) / g
-        drawZone(p, keyH * (0.7 + 0.6 * rel), kc.get(i), kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##"), rel, showMid, rel >= 0.999, share)
+        float zh  = keyH * (0.7 + 0.6 * rel)
+        string fTag = kf.get(i)
+        drawZone(p, zh, kc.get(i), (fTag != "" ? "◆" + fTag + " · " : "") + kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##"), rel, showMid, rel >= 0.999, share)
+        if fTag != ""
+            bxs.push(box.new(leftT, p + zh / 2 + 3, rightT, p - zh / 2 - 3, xloc=xloc.bar_time, border_color=color.new(focCol, 0), border_width=2, bgcolor=na))
 
 // ═════════════ REGIME ═════════════
 distFlip = close - flipPx
@@ -243,7 +338,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 6, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 8, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -261,5 +356,12 @@ if showTbl and barstate.islast
     cellR(3, na(flipPx) ? "—" : (distFlip > 0 ? "+" : "") + str.tostring(distFlip, format.mintick) + " pts", regCol)
     cellL(4, "Basis")
     cellR(4, (basisPts >= 0 ? "+" : "") + str.tostring(basisPts, "#.#") + " pts" + (na(lockRat) ? " (live)" : " · locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York")), color.new(color.white, 10))
+    cellL(6, "Exp move")
+    cellR(6, na(emNQ) ? "—" : "±" + str.tostring(emNQ, "#") + " pts · used " + str.tostring(emUsed, "#") + "%", na(emUsed) ? emCol : emUsed >= 100 ? negCol : emUsed >= 75 ? batCol : emCol)
+    string fs = ""
+    for [i, s] in fK
+        fs += (i > 0 ? " · " : "") + "F" + str.tostring(i + 1) + " " + str.tostring(conv(s), "#,###")
+    cellL(7, "Focus")
+    cellR(7, fs == "" ? "—" : fs, focCol)
     cellL(5, "Levels")
     cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
