@@ -147,6 +147,7 @@ batW      = input.float(35.0, "Battle zone half-width (pts)", minval=1, group=gr
 batCol    = input.color(#FFD400, "Battle zone color", group=grpSty)
 showWF    = input.bool(true, "Wall fight box (call & put walls close)", group=grpSty)
 wfDist    = input.float(150.0, "Wall fight when walls within (pts)", minval=10, group=grpSty)
+showSign  = input.bool(true, "⊕ / ⊖ symbol on GEX labels", group=grpSty, tooltip="⊕ = positive gamma (dealers slow price down: walls, pins). ⊖ = negative gamma (dealers speed price up: breaks, fast moves).")
 showGlow  = input.bool(true, "Neon glow", group=grpSty)
 glowAmt   = input.int(2, "Glow size", minval=1, maxval=4, group=grpSty)
 showBg    = input.bool(false, "Tint background by regime", group=grpSty)
@@ -217,7 +218,8 @@ barMs    = timeframe.in_seconds() * 1000
 
 // ═════════════ HELPERS ═════════════
 fmtG(float g) =>
-    math.abs(g) >= 1000 ? (g > 0 ? "+" : "") + str.tostring(g / 1000, "#.##") + "B" : (g > 0 ? "+" : "") + str.tostring(g, "#") + "M"
+    string sym = showSign ? (g >= 0 ? "⊕ " : "⊖ ") : ""
+    sym + (math.abs(g) >= 1000 ? (g > 0 ? "+" : "") + str.tostring(g / 1000, "#.##") + "B" : (g > 0 ? "+" : "") + str.tostring(g, "#") + "M")
 
 var box[]   bxs = array.new<box>()
 var line[]  lns = array.new<line>()
