@@ -1,6 +1,6 @@
 {
-  "updated_et": "2026-12-16 09:12 ET",
-  "updated_ms": 1797430335510,
+  "updated_et": "2026-12-16 09:31 ET",
+  "updated_ms": 1797431506299,
   "ndx_spot": 25728.21,
   "qqq_spot": 626.34,
   "em_iv": 0.1938,
@@ -1572,5 +1572,5 @@
     }
   },
   "levels_from": "2026-12-16 09:12 ET",
-  "locked": false
+  "locked": true
 }
