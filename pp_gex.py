@@ -56,6 +56,23 @@ def bs_gamma(S, K, T, iv, r=RISK_FREE):
     return pdf / (S * iv * np.sqrt(T))
 
 
+def bs_flows(S, df, r=RISK_FREE):
+    """Dealer hedge flows in $ (same dealer convention as GEX: long calls, short puts).
+    charm: $ dealers must buy (+) or sell (-) per day as time passes, price and IV unchanged.
+    vanna: $ dealers must buy (+) or sell (-) if IV drops 1 vol point."""
+    K, iv = df["strike"].values, np.maximum(df["iv"].values, 0.01)
+    T = np.maximum(df["T"].values, 2 / (365 * 24))          # floor: 2 hours
+    sq = np.sqrt(T)
+    d1 = (np.log(S / K) + (r + 0.5 * iv ** 2) * T) / (iv * sq)
+    d2 = d1 - iv * sq
+    pdf = np.exp(-0.5 * d1 ** 2) / math.sqrt(2 * math.pi)
+    charm = -pdf * (2 * r * T - d2 * iv * sq) / (2 * T * iv * sq)   # dDelta/dt per year, calls = puts (q=0)
+    vanna = -pdf * d2 / iv                                          # dDelta/dIV, calls = puts
+    sign = np.where(df["type"].values == "call", 1.0, -1.0)
+    pos = sign * df["oi"].values * 100
+    return -pos * charm / 365 * S, pos * vanna * 0.01 * S
+
+
 def gex_dollars(S, df):
     g = bs_gamma(S, df["strike"].values, df["T"].values, df["iv"].values)
     sign = np.where(df["type"].values == "call", 1.0, -1.0)
@@ -133,6 +150,7 @@ def build_set(cn, cq, s_n, s_q, mode):
             continue
         d = df.copy()
         d["gex"] = gex_dollars(spot, d)
+        d["charm"], d["vanna"] = bs_flows(spot, d)
         d["bucket"] = np.round(d["strike"] * scale / BUCKET) * BUCKET
         d["src"] = src
         parts.append(d)
@@ -178,6 +196,10 @@ def build_set(cn, cq, s_n, s_q, mode):
         d = d.sort_index(ascending=(side == "up"))          # EXT 1 = first one past the wall
         return [[float(b), round(float(r.net) / 1e6)] for b, r in d.iterrows()]
 
+    cpiv = all_.groupby("bucket")["charm"].sum()
+    cnear = cpiv[(cpiv.index >= s_n * (1 - RANGE_PCT / 2)) & (cpiv.index <= s_n * (1 + RANGE_PCT / 2))]
+    magnet = float(cnear.abs().idxmax()) if len(cnear) else 0.0
+
     top = near.reindex(near["net"].abs().sort_values(ascending=False).index).head(TOP_N)
     strikes = [[float(b), round(float(r.net) / 1e6), round(float(r.ndx) / 1e6)]
                for b, r in top.sort_index(ascending=False).iterrows()]
@@ -188,6 +210,9 @@ def build_set(cn, cq, s_n, s_q, mode):
         "ext_dn": ext("dn"),
         "flip": round(flip, 2),
         "total_gex_b": round(float(ys[np.argmin(np.abs(xs - s_n))]) / 1e9, 3),
+        "charm_m": round(float(all_["charm"].sum()) / 1e6, 1),     # $M dealer flow per day from time decay
+        "vanna_m": round(float(all_["vanna"].sum()) / 1e6, 1),     # $M dealer flow per -1 vol pt of IV
+        "charm_magnet": magnet,
         "expirations": sorted(set(en + eq)),
         "strikes": strikes,
     }
@@ -310,6 +335,9 @@ def focus_line(lst):
 def print_report(lv):
     for key, A in lv["assets"].items():
         print(f"\n=== {A['name']} | spot {A['spot']:,.2f} | {lv['updated_et']} ===")
+        z = A["zero_dte"]
+        print(f"Charm (0DTE): {z.get('charm_m', 0):+,.0f}M/day, magnet {z.get('charm_magnet', 0):g} | "
+              f"Vanna (all): {A['all'].get('vanna_m', 0):+,.0f}M per -1 vol pt")
         print(f"Expected move (1 day, 1 sigma): +/-{A['em_pts']:,.1f} pts  (ATM IV {A['em_iv']*100:.1f}%)")
         for name, k in (("ALL (30 DAYS)", "all"), ("0DTE / NEAREST", "zero_dte"), ("SWING (EX-0DTE)", "swing")):
             st = A[k]
@@ -335,7 +363,9 @@ def auto_block(lv):
             out += [f"{P}_{m}_CW    = {st['call_wall']:.2f}", f"{P}_{m}_PW    = {st['put_wall']:.2f}",
                     f"{P}_{m}_FLIP  = {st['flip']:.2f}", f"{P}_{m}_NET   = {st['total_gex_b']:.3f}",
                     f'{P}_{m}_EXTRA = "{strike_line(st)}"', f'{P}_{m}_EXTU  = "{ext_line(st["ext_up"])}"',
-                    f'{P}_{m}_EXTD  = "{ext_line(st["ext_dn"])}"', f'{P}_{m}_FOCUS = "{focus_line(st["focus"])}"']
+                    f'{P}_{m}_EXTD  = "{ext_line(st["ext_dn"])}"', f'{P}_{m}_FOCUS = "{focus_line(st["focus"])}"',
+                    f"{P}_{m}_CHARM = {st.get('charm_m', 0):.1f}", f"{P}_{m}_VANNA = {st.get('vanna_m', 0):.1f}",
+                    f"{P}_{m}_CMAG  = {st.get('charm_magnet', 0):.2f}"]
         z = A["zero_dte"]["expirations"] if A else []
         out += [f'{P}_Z_EXP     = "{z[0] if z else ""}"', f"{P}_EM_PTS    = {(A or {}).get('em_pts', 0):.2f}",
                 f"{P}_OK        = {'true' if A else 'false'}"]
@@ -359,7 +389,10 @@ def post_discord(lv):
         foc = " · ".join(f"F{i} **{k:,.0f}**" for i, (k, _, _) in enumerate(st["focus"], 1))
         return (f"**{title}** · Net {st['total_gex_b']:+.2f}B · {reg}\n"
                 f"🔵 Call wall **{st['call_wall']:,.0f}** · 🟠 Put wall **{st['put_wall']:,.0f}** · ⚪ Flip **{st['flip']:,.2f}**"
-                + (f"\n🎯 {foc}" if foc else ""))
+                + (f"\n🎯 {foc}" if foc else "")
+                + (f"\n⏳ Charm {'buy' if st.get('charm_m', 0) >= 0 else 'sell'} ${abs(st.get('charm_m', 0)):,.0f}M/day"
+                   f" · Vanna (IV↓) {'buy' if st.get('vanna_m', 0) >= 0 else 'sell'} ${abs(st.get('vanna_m', 0)):,.0f}M/pt"
+                   if "charm_m" in st else ""))
     parts = [f"**GEX levels** · {lv['updated_et']}"]
     for key, A in lv["assets"].items():
         parts.append(f"__{A['name']}__ · spot {A['spot']:,.2f} · Exp move ±{A['em_pts']:,.0f}\n"

@@ -12,6 +12,9 @@ NQ_A_EXTRA = "26500:-159:-31, 26300:-432:5, 26200:-458:-449, 26075:-396:-4, 2600
 NQ_A_EXTU  = "26000:-543, 26200:-458"
 NQ_A_EXTD  = "25675:-516, 25475:-568"
 NQ_A_FOCUS = "25875:52:0DTE&SWING/WALL; 25850:50:WALL; 25250:42:0DTE&SWING/EM EDGE"
+NQ_A_CHARM = 0.0
+NQ_A_VANNA = 0.0
+NQ_A_CMAG  = 0.00
 NQ_Z_CW    = 26300.00
 NQ_Z_PW    = 25300.00
 NQ_Z_FLIP  = 26333.48
@@ -20,6 +23,9 @@ NQ_Z_EXTRA = "26075:-19:0, 26000:-15:-3, 25950:-20:-7, 25875:-29:-1, 25825:-16:0
 NQ_Z_EXTU  = ""
 NQ_Z_EXTD  = "25250:-19, 24850:-6"
 NQ_Z_FOCUS = "26000:65:NDX&QQQ/0DTE&SWING; 25300:65:EM EDGE/WALL; 25250:60:0DTE&SWING/EM EDGE"
+NQ_Z_CHARM = 0.0
+NQ_Z_VANNA = 0.0
+NQ_Z_CMAG  = 0.00
 NQ_S_CW    = 25850.00
 NQ_S_PW    = 25875.00
 NQ_S_FLIP  = 26875.72
@@ -28,6 +34,9 @@ NQ_S_EXTRA = "26500:-158:-31, 26300:-438:4, 26200:-456:-448, 26075:-377:-3, 2600
 NQ_S_EXTU  = "26000:-528, 26200:-456"
 NQ_S_EXTD  = "25675:-496, 25475:-540"
 NQ_S_FOCUS = "25875:50:0DTE&SWING/WALL; 25850:50:WALL; 25250:41:0DTE&SWING/EM EDGE"
+NQ_S_CHARM = 0.0
+NQ_S_VANNA = 0.0
+NQ_S_CMAG  = 0.00
 NQ_Z_EXP     = "2026-12-16"
 NQ_EM_PTS    = 512.80
 NQ_OK        = true
@@ -39,6 +48,9 @@ ES_A_EXTRA = "7100:-1536:-1521, 7080:-1310:-1324, 7010:-1030:-190, 7000:-47200:-
 ES_A_EXTU  = ""
 ES_A_EXTD  = ""
 ES_A_FOCUS = "7000:70:0DTE&SWING/WALL; 6960:61:NDX&QQQ/0DTE&SWING/EM EDGE; 6800:39:0DTE&SWING/EM EDGE"
+ES_A_CHARM = 0.0
+ES_A_VANNA = 0.0
+ES_A_CMAG  = 0.00
 ES_Z_CW    = 6980.00
 ES_Z_PW    = 6810.00
 ES_Z_FLIP  = 7109.39
@@ -47,6 +59,9 @@ ES_Z_EXTRA = "7020:-50:-52, 7010:-77:-34, 7000:-132:-130, 6980:-69:-54, 6970:-12
 ES_Z_EXTU  = "7000:-132, 7010:-77"
 ES_Z_EXTD  = "6710:-29"
 ES_Z_FOCUS = "6810:85:0DTE&SWING/EM EDGE/WALL; 6980:81:NDX&QQQ/0DTE&SWING/EM EDGE/WALL; 6960:78:NDX&QQQ/0DTE&SWING/EM EDGE"
+ES_Z_CHARM = 0.0
+ES_Z_VANNA = 0.0
+ES_Z_CMAG  = 0.00
 ES_S_CW    = 6900.00
 ES_S_PW    = 7000.00
 ES_S_FLIP  = 7314.88
@@ -55,6 +70,9 @@ ES_S_EXTRA = "7150:-778:-755, 7100:-1531:-1518, 7080:-1283:-1304, 7010:-953:-156
 ES_S_EXTU  = ""
 ES_S_EXTD  = ""
 ES_S_FOCUS = "7000:70:0DTE&SWING/WALL; 6810:61:NDX&QQQ/0DTE&SWING/EM EDGE; 6800:39:0DTE&SWING/EM EDGE"
+ES_S_CHARM = 0.0
+ES_S_VANNA = 0.0
+ES_S_CMAG  = 0.00
 ES_Z_EXP     = "2026-12-16"
 ES_EM_PTS    = 80.30
 ES_OK        = true
@@ -66,6 +84,9 @@ GC_A_EXTRA = "353:10:10, 350:12:12, 348:5:5, 346:12:12, 342:10:10, 340:-38:-38, 
 GC_A_EXTU  = "353:10, 370:10"
 GC_A_EXTD  = "335:-33, 330:-15"
 GC_A_FOCUS = "340:70:0DTE&SWING/WALL; 335:55:0DTE&SWING; 334:44:0DTE&SWING/EM EDGE"
+GC_A_CHARM = 0.0
+GC_A_VANNA = 0.0
+GC_A_CMAG  = 0.00
 GC_Z_CW    = 341.00
 GC_Z_PW    = 341.00
 GC_Z_FLIP  = 340.95
@@ -74,6 +95,9 @@ GC_Z_EXTRA = "353:1:1, 350:1:1, 344:-1:-1, 343:1:1, 340:2:2, 339:-1:-1, 338:-1:-
 GC_Z_EXTU  = "343:1, 350:1"
 GC_Z_EXTD  = "340:2, 337:-2"
 GC_Z_FOCUS = "340:60:0DTE&SWING; 336:60:0DTE&SWING; 335:60:0DTE&SWING"
+GC_Z_CHARM = 0.0
+GC_Z_VANNA = 0.0
+GC_Z_CMAG  = 0.00
 GC_S_CW    = 350.00
 GC_S_PW    = 340.00
 GC_S_FLIP  = 342.50
@@ -82,6 +106,9 @@ GC_S_EXTRA = "353:9:9, 350:11:11, 348:5:5, 346:12:12, 342:10:10, 341:4:4, 340:-4
 GC_S_EXTU  = "353:9, 370:10"
 GC_S_EXTD  = "335:-31, 330:-15"
 GC_S_FOCUS = "340:70:0DTE&SWING/WALL; 335:51:0DTE&SWING; 334:43:0DTE&SWING/EM EDGE"
+GC_S_CHARM = 0.0
+GC_S_VANNA = 0.0
+GC_S_CMAG  = 0.00
 GC_Z_EXP     = "2026-12-16"
 GC_EM_PTS    = 5.90
 GC_OK        = true
@@ -119,6 +146,9 @@ extDnTxt  = useAuto ? ps(NQ_A_EXTD, NQ_Z_EXTD, NQ_S_EXTD, ES_A_EXTD, ES_Z_EXTD, 
 focusTxt  = useAuto ? ps(NQ_A_FOCUS, NQ_Z_FOCUS, NQ_S_FOCUS, ES_A_FOCUS, ES_Z_FOCUS, ES_S_FOCUS, GC_A_FOCUS, GC_Z_FOCUS, GC_S_FOCUS) : ""
 emPtsSrc  = useAuto ? (isES ? ES_EM_PTS : isGC ? GC_EM_PTS : NQ_EM_PTS) : 0.0
 zExp      = isES ? ES_Z_EXP : isGC ? GC_Z_EXP : NQ_Z_EXP
+charmM    = useAuto ? pf(NQ_A_CHARM, NQ_Z_CHARM, NQ_S_CHARM, ES_A_CHARM, ES_Z_CHARM, ES_S_CHARM, GC_A_CHARM, GC_Z_CHARM, GC_S_CHARM) : na
+vannaM    = useAuto ? pf(NQ_A_VANNA, NQ_Z_VANNA, NQ_S_VANNA, ES_A_VANNA, ES_Z_VANNA, ES_S_VANNA, GC_A_VANNA, GC_Z_VANNA, GC_S_VANNA) : na
+cMagnet   = useAuto ? pf(NQ_A_CMAG, NQ_Z_CMAG, NQ_S_CMAG, ES_A_CMAG, ES_Z_CMAG, ES_S_CMAG, GC_A_CMAG, GC_Z_CMAG, GC_S_CMAG) : 0.0
 
 // ═════════════ ② CONVERSION ═════════════
 grpSrc    = "② Conversion to chart"
@@ -153,6 +183,10 @@ glowAmt   = input.int(2, "Glow size", minval=1, maxval=4, group=grpSty)
 showBg    = input.bool(false, "Tint background by regime", group=grpSty)
 showTbl   = input.bool(true, "Dashboard", group=grpSty)
 tblPos    = input.string("Top right", "Dashboard position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group=grpSty)
+tblSizeIn = input.string("Small", "Dashboard size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=grpSty, tooltip="Text size of the dashboard table. The table grows and shrinks with it.")
+showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Charm = dealer buying/selling from time decay alone (strongest 2–4 PM and into expiry).\nVanna = dealer buying/selling if implied volatility drops 1 point (e.g. after CPI/FOMC).\nA tailwind filter, not an entry signal.")
+showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="The strike with the most charm flow near price. Price often drifts toward it late in the day.")
+tSz       = tblSizeIn == "Tiny" ? size.tiny : tblSizeIn == "Normal" ? size.normal : tblSizeIn == "Large" ? size.large : tblSizeIn == "Huge" ? size.huge : size.small
 
 // ═════════════ ④ FOCUS · EXTENDERS · EXPECTED MOVE ═════════════
 grpFx     = "④ Focus · Extenders · Expected move"
@@ -220,6 +254,9 @@ barMs    = timeframe.in_seconds() * 1000
 fmtG(float g) =>
     string sym = showSign ? (g >= 0 ? "⊕ " : "⊖ ") : ""
     sym + (math.abs(g) >= 1000 ? (g > 0 ? "+" : "") + str.tostring(g / 1000, "#.##") + "B" : (g > 0 ? "+" : "") + str.tostring(g, "#") + "M")
+
+fmtUsd(float m) =>
+    math.abs(m) >= 1000 ? "$" + str.tostring(math.abs(m) / 1000, "#.#") + "B" : "$" + str.tostring(math.abs(m), "#") + "M"
 
 var box[]   bxs = array.new<box>()
 var line[]  lns = array.new<line>()
@@ -306,6 +343,11 @@ if barstate.islast
         float pwP = conv(putWall)
         if math.abs(cwP - pwP) <= wfDs and math.abs(cwP - pwP) > mergeDs
             bxs.push(box.new(leftT, math.max(cwP, pwP), rightT, math.min(cwP, pwP), xloc=xloc.bar_time, border_color=color.new(batCol, 35), border_width=1, border_style=line.style_dotted, bgcolor=color.new(batCol, 96), text="⚔ WALL FIGHT", text_color=color.new(batCol, 30), text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom, text_font_family=font.family_monospace))
+
+    if showMag and cMagnet > 0
+        float mp = conv(cMagnet)
+        lns.push(line.new(leftT, mp, rightT, mp, xloc=xloc.bar_time, color=color.new(#E879F9, 20), width=1, style=line.style_dashed))
+        lbs.push(label.new(time + lblOff * barMs, mp, "⏳ CHARM MAGNET  " + str.tostring(mp, "#,###"), xloc=xloc.bar_time, style=label.style_label_right, color=color.new(#05070d, 8), textcolor=#E879F9, size=size.tiny, text_font_family=font.family_monospace))
 
     float maxAbs = 0.0
     for g in eg
@@ -416,18 +458,18 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 8, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 10, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
-    tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left)
+    tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
-    tbl.cell(1, r, t, text_color=c, text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_right)
+    tbl.cell(1, r, t, text_color=c, text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_right)
 if showTbl and barstate.islast
     string regTxt = na(flipPx) ? "Set gamma flip" : atFlip ? (showBat ? "⚔ BATTLE ZONE · whipsaw" : "AT FLIP · neutral") : aboveFlip ? "POSITIVE γ · chop/fade" : "NEGATIVE γ · trend/fast"
     float basisPts = conv(zeroGamma > 0 ? zeroGamma : 20000) - (zeroGamma > 0 ? zeroGamma : 20000)
     // header follows the regime: blue = positive γ, orange = negative γ, yellow = battle zone
     color hdrTxt = atFlip and showBat ? #05070d : color.white
-    tbl.cell(0, 0, "PP GEX", text_color=hdrTxt, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(regCol, 25))
-    tbl.cell(1, 0, (useAuto ? assetName + (assetOK ? "" : " (no data)") : "manual") + " → " + syminfo.ticker, text_color=hdrTxt, text_size=size.small, text_font_family=font.family_monospace, bgcolor=color.new(regCol, 45), text_halign=text.align_right)
+    tbl.cell(0, 0, "PP GEX", text_color=hdrTxt, text_size=tSz, text_font_family=font.family_monospace, bgcolor=color.new(regCol, 25))
+    tbl.cell(1, 0, (useAuto ? assetName + (assetOK ? "" : " (no data)") : "manual") + " → " + syminfo.ticker, text_color=hdrTxt, text_size=tSz, text_font_family=font.family_monospace, bgcolor=color.new(regCol, 45), text_halign=text.align_right)
     cellL(1, "Mode")
     cellR(1, isZ ? "0DTE · " + zExp : isS ? "Swing · ex-0DTE, 30d" : "All · 30 days", color.white)
     cellL(2, "Regime")
@@ -445,3 +487,13 @@ if showTbl and barstate.islast
     cellR(7, fs == "" ? "—" : fs, focCol)
     cellL(5, "Levels")
     cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
+    if showFlow and not na(charmM) and (charmM != 0 or vannaM != 0)
+        cellL(8, "Charm")
+        cellR(8, (charmM >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(charmM) + "/day" + (cMagnet > 0 ? " · magnet " + str.tostring(conv(cMagnet), "#,###") : ""), charmM >= 0 ? posCol : negCol)
+        cellL(9, "Vanna")
+        cellR(9, "IV↓ → " + (vannaM >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(vannaM) + "/pt", vannaM >= 0 ? posCol : negCol)
+    else
+        tbl.cell(0, 8, "")
+        tbl.cell(1, 8, "")
+        tbl.cell(0, 9, "")
+        tbl.cell(1, 9, "")
