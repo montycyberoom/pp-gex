@@ -196,23 +196,6 @@ def build_set(cn, cq, s_n, s_q, mode):
         d = d.sort_index(ascending=(side == "up"))          # EXT 1 = first one past the wall
         return [[float(b), round(float(r.net) / 1e6)] for b, r in d.iterrows()]
 
-    # charm magnet: the price where charm flow flips from buying (below) to selling (above).
-    # Time decay pushes price toward it from both sides.
-    def charm_at(sn):
-        t = 0.0
-        if not dn.empty:
-            t += bs_flows(sn, dn)[0].sum()
-        if not dq.empty:
-            t += bs_flows(sn / k, dq)[0].sum()
-        return t
-    cx = np.linspace(s_n * (1 - RANGE_PCT / 2), s_n * (1 + RANGE_PCT / 2), 200)
-    cy = np.array([charm_at(v) for v in cx])
-    down = np.where((cy[:-1] > 0) & (cy[1:] <= 0))[0]
-    magnet = 0.0
-    if len(down):
-        i = down[np.argmin(np.abs(cx[down] - s_n))]
-        magnet = round(float(cx[i] - cy[i] * (cx[i + 1] - cx[i]) / (cy[i + 1] - cy[i])), 2)
-
     top = near.reindex(near["net"].abs().sort_values(ascending=False).index).head(TOP_N)
     strikes = [[float(b), round(float(r.net) / 1e6), round(float(r.ndx) / 1e6)]
                for b, r in top.sort_index(ascending=False).iterrows()]
@@ -225,7 +208,6 @@ def build_set(cn, cq, s_n, s_q, mode):
         "total_gex_b": round(float(ys[np.argmin(np.abs(xs - s_n))]) / 1e9, 3),
         "charm_m": round(float(all_["charm"].sum()) / 1e6, 1),     # $M dealer flow per day from time decay
         "vanna_m": round(float(all_["vanna"].sum()) / 1e6, 1),     # $M dealer flow per -1 vol pt of IV
-        "charm_magnet": magnet,
         "expirations": sorted(set(en + eq)),
         "strikes": strikes,
     }
@@ -299,6 +281,13 @@ def compute_asset(key):
     sets = {m: build_set(cn, cq, s_n, s_q, m) for m in ("all", "zero", "swing")}
     for m in sets:
         sets[m]["focus"] = focus_levels(sets[m], sets["zero"], sets["swing"], s_n, em_pts)
+    # charm magnet: the biggest 0DTE strike within one expected move of spot. Into expiry,
+    # charm (time decay) hedging tends to pull price toward it: the pin.
+    reach = em_pts or s_n * 0.01
+    pin = [(abs(n), kk) for kk, n, _ in sets["zero"]["strikes"] if abs(kk - s_n) <= reach]
+    magnet = max(pin)[1] if pin else 0.0
+    for m in sets:
+        sets[m]["charm_magnet"] = magnet
     return {
         "name": NAMES[key],
         "spot": round(s_n, 2),
