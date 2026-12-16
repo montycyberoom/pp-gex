@@ -76,7 +76,7 @@ showTbl   = input.bool(true, "Dashboard", group=grpSty)
 tblPos    = input.string("Top right", "Dashboard position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group=grpSty)
 tblSizeIn = input.string("Small", "Dashboard size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=grpSty, tooltip="Text size of the dashboard table. The table grows and shrinks with it.")
 showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Charm = dealer buying/selling from time decay alone (strongest 2–4 PM and into expiry).\nVanna = dealer buying/selling if implied volatility drops 1 point (e.g. after CPI/FOMC).\nA tailwind filter, not an entry signal.")
-showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="The strike with the most charm flow near price. Price often drifts toward it late in the day.")
+showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="The biggest 0DTE strike within one expected move of price (the pin). Charm hedging tends to pull price toward it into the close.")
 tSz       = tblSizeIn == "Tiny" ? size.tiny : tblSizeIn == "Normal" ? size.normal : tblSizeIn == "Large" ? size.large : tblSizeIn == "Huge" ? size.huge : size.small
 
 // ═════════════ ④ FOCUS · EXTENDERS · EXPECTED MOVE ═════════════
