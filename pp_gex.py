@@ -196,9 +196,22 @@ def build_set(cn, cq, s_n, s_q, mode):
         d = d.sort_index(ascending=(side == "up"))          # EXT 1 = first one past the wall
         return [[float(b), round(float(r.net) / 1e6)] for b, r in d.iterrows()]
 
-    cpiv = all_.groupby("bucket")["charm"].sum()
-    cnear = cpiv[(cpiv.index >= s_n * (1 - RANGE_PCT / 2)) & (cpiv.index <= s_n * (1 + RANGE_PCT / 2))]
-    magnet = float(cnear.abs().idxmax()) if len(cnear) else 0.0
+    # charm magnet: the price where charm flow flips from buying (below) to selling (above).
+    # Time decay pushes price toward it from both sides.
+    def charm_at(sn):
+        t = 0.0
+        if not dn.empty:
+            t += bs_flows(sn, dn)[0].sum()
+        if not dq.empty:
+            t += bs_flows(sn / k, dq)[0].sum()
+        return t
+    cx = np.linspace(s_n * (1 - RANGE_PCT / 2), s_n * (1 + RANGE_PCT / 2), 200)
+    cy = np.array([charm_at(v) for v in cx])
+    down = np.where((cy[:-1] > 0) & (cy[1:] <= 0))[0]
+    magnet = 0.0
+    if len(down):
+        i = down[np.argmin(np.abs(cx[down] - s_n))]
+        magnet = round(float(cx[i] - cy[i] * (cx[i + 1] - cx[i]) / (cy[i + 1] - cy[i])), 2)
 
     top = near.reindex(near["net"].abs().sort_values(ascending=False).index).head(TOP_N)
     strikes = [[float(b), round(float(r.net) / 1e6), round(float(r.ndx) / 1e6)]
