@@ -3,7 +3,7 @@ indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxe
 
 // ═════════════ AUTO LEVELS (written by the pp-gex bot, do not edit by hand) ═════════════
 AUTO_STAMP  = "2026-12-17 09:12 ET"
-AUTO_TS     = 1797530512382
+AUTO_TS     = 1797532443971
 NQ_A_CW    = 25850.00
 NQ_A_PW    = 26275.00
 NQ_A_FLIP  = 26639.23
