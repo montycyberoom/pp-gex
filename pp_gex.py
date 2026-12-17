@@ -281,10 +281,11 @@ def compute_asset(key):
     sets = {m: build_set(cn, cq, s_n, s_q, m) for m in ("all", "zero", "swing")}
     for m in sets:
         sets[m]["focus"] = focus_levels(sets[m], sets["zero"], sets["swing"], s_n, em_pts)
-    # charm magnet: the biggest 0DTE strike within one expected move of spot. Into expiry,
-    # charm (time decay) hedging tends to pull price toward it: the pin.
+    # charm magnet: the biggest POSITIVE-gamma 0DTE strike within one expected move of spot.
+    # Into expiry, charm hedging pulls price toward a positive strike (the pin). Negative strikes
+    # repel/accelerate instead, so they never count. No positive strike nearby = no magnet.
     reach = em_pts or s_n * 0.01
-    pin = [(abs(n), kk) for kk, n, _ in sets["zero"]["strikes"] if abs(kk - s_n) <= reach]
+    pin = [(n, kk) for kk, n, _ in sets["zero"]["strikes"] if abs(kk - s_n) <= reach and n > 0]
     magnet = max(pin)[1] if pin else 0.0
     for m in sets:
         sets[m]["charm_magnet"] = magnet

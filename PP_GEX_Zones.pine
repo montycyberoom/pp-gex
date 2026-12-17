@@ -185,7 +185,7 @@ showTbl   = input.bool(true, "Dashboard", group=grpSty)
 tblPos    = input.string("Top right", "Dashboard position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group=grpSty)
 tblSizeIn = input.string("Small", "Dashboard size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=grpSty, tooltip="Text size of the dashboard table. The table grows and shrinks with it.")
 showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Charm = dealer buying/selling from time decay alone (strongest 2–4 PM and into expiry).\nVanna = dealer buying/selling if implied volatility drops 1 point (e.g. after CPI/FOMC).\nA tailwind filter, not an entry signal.")
-showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="The biggest 0DTE strike within one expected move of price (the pin). Charm hedging tends to pull price toward it into the close.")
+showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="0DTE mode only. The biggest positive-gamma (⊕) 0DTE strike within one expected move of price: the pin. Charm hedging tends to pull price toward it into the close. Hidden when there is no ⊕ strike nearby.")
 tSz       = tblSizeIn == "Tiny" ? size.tiny : tblSizeIn == "Normal" ? size.normal : tblSizeIn == "Large" ? size.large : tblSizeIn == "Huge" ? size.huge : size.small
 
 // ═════════════ ④ FOCUS · EXTENDERS · EXPECTED MOVE ═════════════
@@ -344,7 +344,7 @@ if barstate.islast
         if math.abs(cwP - pwP) <= wfDs and math.abs(cwP - pwP) > mergeDs
             bxs.push(box.new(leftT, math.max(cwP, pwP), rightT, math.min(cwP, pwP), xloc=xloc.bar_time, border_color=color.new(batCol, 35), border_width=1, border_style=line.style_dotted, bgcolor=color.new(batCol, 96), text="⚔ WALL FIGHT", text_color=color.new(batCol, 30), text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom, text_font_family=font.family_monospace))
 
-    if showMag and cMagnet > 0
+    if showMag and isZ and cMagnet > 0
         float mp = conv(cMagnet)
         lns.push(line.new(leftT, mp, rightT, mp, xloc=xloc.bar_time, color=color.new(#E879F9, 20), width=1, style=line.style_dashed))
         lbs.push(label.new(time + lblOff * barMs, mp, "⏳ CHARM MAGNET  " + str.tostring(mp, "#,###"), xloc=xloc.bar_time, style=label.style_label_right, color=color.new(#05070d, 8), textcolor=#E879F9, size=size.tiny, text_font_family=font.family_monospace))
@@ -489,7 +489,7 @@ if showTbl and barstate.islast
     cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
     if showFlow and not na(charmM) and (charmM != 0 or vannaM != 0)
         cellL(8, "Charm")
-        cellR(8, (charmM >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(charmM) + "/day" + (cMagnet > 0 ? " · magnet " + str.tostring(conv(cMagnet), "#,###") : ""), charmM >= 0 ? posCol : negCol)
+        cellR(8, (charmM >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(charmM) + "/day" + (isZ and cMagnet > 0 ? " · magnet " + str.tostring(conv(cMagnet), "#,###") : ""), charmM >= 0 ? posCol : negCol)
         cellL(9, "Vanna")
         cellR(9, "IV↓ → " + (vannaM >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(vannaM) + "/pt", vannaM >= 0 ? posCol : negCol)
     else
