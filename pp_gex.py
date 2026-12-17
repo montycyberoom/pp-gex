@@ -94,7 +94,7 @@ def live_spot(tk, fut_symbol):
     Returns (spot, implied: bool)."""
     h = tk.history(period="5d", interval="1m")["Close"].dropna()
     s, t = float(h.iloc[-1]), h.index[-1]
-    if not fut_symbol:
+    if not fut_symbol or in_session(datetime.now(ET)):   # cash market open: use the index itself
         return s, False
     try:
         f = yf.Ticker(fut_symbol).history(period="5d", interval="1m")["Close"].dropna()
