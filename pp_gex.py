@@ -38,6 +38,7 @@ ASSETS = {            # key: (index ticker, ETF ticker or None, bucket)
     "es": ("^SPX", "SPY", 10.0),
     "gc": ("GLD", None, 1.0),
 }
+FUTURES = {"nq": "NQ=F", "es": "ES=F", "gc": "GC=F"}   # trade overnight: used to move spot before the cash open
 NAMES = {"nq": "NQ · NDX+QQQ", "es": "ES · SPX+SPY", "gc": "GOLD · GLD"}
 RANGE_PCT = 0.08      # strikes within +/- 8% of spot
 TOP_N = 14            # strikes kept for the indicator
@@ -81,6 +82,33 @@ def gex_dollars(S, df):
 
 def spot_of(tk):
     return float(tk.history(period="5d", interval="1m")["Close"].iloc[-1])
+
+
+def live_spot(tk, fut_symbol):
+    """Index/ETF spot, moved by the futures' change since the index's last print.
+
+    Outside 9:30-16:00 the index does not trade, so its last price is yesterday's close
+    even when the futures have moved hundreds of points overnight. Scale it by how far
+    the futures have moved since that last print. During the cash session, or if the
+    futures data is missing, this is just the index's own last price.
+    Returns (spot, implied: bool)."""
+    h = tk.history(period="5d", interval="1m")["Close"].dropna()
+    s, t = float(h.iloc[-1]), h.index[-1]
+    if not fut_symbol:
+        return s, False
+    try:
+        f = yf.Ticker(fut_symbol).history(period="5d", interval="1m")["Close"].dropna()
+        age_min = (f.index[-1] - t).total_seconds() / 60
+        if age_min < 5:                                   # index is live: nothing to adjust
+            return s, False
+        f_then = float(f[f.index <= t].iloc[-1])
+        moved = float(f.iloc[-1]) / f_then
+        if not 0.85 < moved < 1.15:                       # bad print / roll gap: ignore
+            return s, False
+        return s * moved, True
+    except Exception as e:
+        print(f"  futures adjust skipped ({fut_symbol}): {e}")
+        return s, False
 
 
 def fetch_chains(tk):
@@ -264,11 +292,14 @@ def compute_asset(key):
     global BUCKET
     idx, etf, BUCKET = ASSETS[key]
     ti = yf.Ticker(idx)
-    s_n = spot_of(ti)
+    fut = FUTURES.get(key)
+    s_n, implied = live_spot(ti, fut)
+    if implied:
+        print(f"  {idx}: cash market closed, spot moved with {fut} to {s_n:,.2f}")
     cn = fetch_chains(ti)
     if etf:
         te = yf.Ticker(etf)
-        s_q, cq = spot_of(te), fetch_chains(te)
+        s_q, cq = live_spot(te, fut)[0], fetch_chains(te)
     else:
         s_q, cq = s_n, []
     em_iv, em_pts = expected_move(cn, cq, s_n, s_q)
@@ -292,6 +323,7 @@ def compute_asset(key):
     return {
         "name": NAMES[key],
         "spot": round(s_n, 2),
+        "spot_from_futures": implied,
         "etf_spot": round(s_q, 2),
         "bucket": BUCKET,
         "em_iv": em_iv,
