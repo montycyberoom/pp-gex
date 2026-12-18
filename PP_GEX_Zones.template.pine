@@ -92,6 +92,7 @@ showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Live: 
 showGhost = input.bool(true, "Previous levels (ghosts)", group=grpSty, tooltip="When the levels update during the day, the old call wall, put wall and flip stay on the chart, faded and dotted, up to the candle where they changed.")
 showMap   = input.bool(true, "Dealer hedge map", group=grpSty, tooltip="What dealers are forced to do if price moves there: ▼ SELL / ▲ BUY, in dollars of futures and stock.\nRising price + dealers SELL, or falling price + dealers BUY = they push price back (fade).\nRising + BUY, or falling + SELL = they chase the move (⚠ acceleration).")
 mapCol    = input.color(#FF2D2D, "Dealer tag color", group=grpSty)
+mapLock   = input.string("Locked", "Dealer tags", options=["Locked", "Moving"], group=grpSty, tooltip="Locked = tags sit on fixed round prices (every step) and stay put; the dollar amounts still update live.\nMoving = tags stay 1 and 2 steps away from the current price.")
 mapStep   = input.float(100.0, "Hedge map step (NQ pts)", minval=5, group=grpSty)
 showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="0DTE mode only. The biggest positive-gamma (⊕) 0DTE strike within one expected move of price: the pin. Charm hedging tends to pull price toward it into the close. Hidden when there is no ⊕ strike nearby.")
 tSz       = tblSizeIn == "Tiny" ? size.tiny : tblSizeIn == "Normal" ? size.normal : tblSizeIn == "Large" ? size.large : tblSizeIn == "Huge" ? size.huge : size.small
@@ -148,6 +149,13 @@ hAt(float x) =>
     int i0 = math.max(0, math.min(GN - 2, math.floor(x)))
     float f = math.max(0.0, math.min(1.0, x - i0))
     hGrid.get(i0) * (1 - f) + hGrid.get(i0 + 1) * f
+// chart price of hedge tag k (k = -2, -1, 1, 2)
+tagPx(int k, float stp) =>
+    float up1 = math.ceil(close / stp) * stp
+    up1 := up1 <= close ? up1 + stp : up1
+    float dn1 = math.floor(close / stp) * stp
+    dn1 := dn1 >= close ? dn1 - stp : dn1
+    mapLock == "Locked" ? (k > 0 ? up1 + (k - 1) * stp : dn1 + (k + 1) * stp) : close + k * stp
 gridOK = cGrid.size() == GN * GH and vGrid.size() == GN and gHi > gLo
 volNow = request.security(volSym, timeframe.period, close, ignore_invalid_symbol=true)
 // charm $M/day at grid column x (0..GN-1, fractional) and time slice row y (0..GH-1, fractional)
@@ -342,13 +350,13 @@ if barstate.islast
         float stp = mapStep * sc
         float hNow = hAt(gx)
         for k in array.from(-2, -1, 1, 2)
-            float tgt = close + k * stp
+            float tgt = tagPx(k, stp)
             float gxT = (unconv(tgt) - gLo) / (gHi - gLo) * (GN - 1)
             if gxT >= 0 and gxT <= GN - 1
                 float fl = hAt(gxT) - hNow
                 bool chase = (k > 0 and fl > 0) or (k < 0 and fl < 0)
                 color mc = mapCol
-                string mt = (k > 0 ? "+" : "") + str.tostring(k * stp, "#") + "  " + (fl >= 0 ? "▲ dealers BUY " : "▼ dealers SELL ") + fmtUsd(fl) + (chase ? "  ⚠ chase" : "  fade")
+                string mt = (mapLock == "Locked" ? "" : (k > 0 ? "+" : "") + str.tostring(k * stp, "#") + "  ") + (fl >= 0 ? "▲ dealers BUY " : "▼ dealers SELL ") + fmtUsd(fl) + (chase ? "  ⚠ chase" : "  fade")
                 float th = keyHs * 0.8
                 if showGlow
                     bxs.push(box.new(time, tgt + th * 1.4, time + (lblOff + 6) * barMs, tgt - th * 1.4, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(mc, 92)))
@@ -506,16 +514,18 @@ if showTbl and barstate.islast
         string upS = ""
         string dnS = ""
         for k in array.from(1, 2)
-            float gU = (unconv(close + k * stp2) - gLo) / (gHi - gLo) * (GN - 1)
-            float gD = (unconv(close - k * stp2) - gLo) / (gHi - gLo) * (GN - 1)
+            float pU = tagPx(k, stp2)
+            float pD = tagPx(-k, stp2)
+            float gU = (unconv(pU) - gLo) / (gHi - gLo) * (GN - 1)
+            float gD = (unconv(pD) - gLo) / (gHi - gLo) * (GN - 1)
             if gU >= 0 and gU <= GN - 1
                 float fu = hAt(gU) - h0
-                upS += (k > 1 ? "  " : "") + "+" + str.tostring(k * stp2, "#") + (fu >= 0 ? " ▲" : " ▼") + fmtUsd(fu) + (fu > 0 ? " ⚠" : "")
+                upS += (k > 1 ? "  " : "") + str.tostring(pU, "#,###") + (fu >= 0 ? " ▲" : " ▼") + fmtUsd(fu) + (fu > 0 ? " ⚠" : "")
             if gD >= 0 and gD <= GN - 1
                 float fd = hAt(gD) - h0
-                dnS += (k > 1 ? "  " : "") + "−" + str.tostring(k * stp2, "#") + (fd >= 0 ? " ▲" : " ▼") + fmtUsd(fd) + (fd < 0 ? " ⚠" : "")
-        float fu1 = hAt((unconv(close + stp2) - gLo) / (gHi - gLo) * (GN - 1)) - h0
-        float fd1 = hAt((unconv(close - stp2) - gLo) / (gHi - gLo) * (GN - 1)) - h0
+                dnS += (k > 1 ? "  " : "") + str.tostring(pD, "#,###") + (fd >= 0 ? " ▲" : " ▼") + fmtUsd(fd) + (fd < 0 ? " ⚠" : "")
+        float fu1 = hAt((unconv(tagPx(1, stp2)) - gLo) / (gHi - gLo) * (GN - 1)) - h0
+        float fd1 = hAt((unconv(tagPx(-1, stp2)) - gLo) / (gHi - gLo) * (GN - 1)) - h0
         cellL(12, "If up")
         cellR(12, (upS == "" ? "—" : upS) + (fu1 <= 0 ? "  · fade" : "  · ⚠ chase"), fu1 <= 0 ? posCol : negCol)
         cellL(13, "If down")
