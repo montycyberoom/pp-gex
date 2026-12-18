@@ -436,7 +436,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 11, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 12, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -464,6 +464,15 @@ if showTbl and barstate.islast
         fs += (i > 0 ? " · " : "") + "F" + str.tostring(i + 1) + " " + str.tostring(conv(s), "#,###")
     cellL(7, "Focus")
     cellR(7, fs == "" ? "—" : fs, focCol)
+    // which expiration mode suits today
+    float zDom = isES ? ES_ZDOM : isGC ? GC_ZDOM : NQ_ZDOM
+    int opx = isES ? ES_OPEX : isGC ? GC_OPEX : NQ_OPEX
+    string[] zp = str.split(zExp, "-")
+    float dExp = zp.size() == 3 ? (timestamp("America/New_York", int(str.tonumber(zp.get(0))), int(str.tonumber(zp.get(1))), int(str.tonumber(zp.get(2))), 16, 0) - time) / 86400000.0 : na
+    int nyMin = hour(time, "America/New_York") * 60 + minute(time, "America/New_York")
+    string hint = na(dExp) ? "—" : opx > 0 and dExp < 1 and nyMin < 11 * 60 ? "ALL · " + (opx == 2 ? "quarterly" : "monthly") + " expiration: expect sweeps, big strikes pin early" : opx > 0 and dExp < 1 ? "0DTE · after expiration: big strikes released" : dExp > 1.5 ? "ALL · next expiry " + zExp : zDom >= 0.35 ? "0DTE · today's expiry drives price" : "ALL · bigger expiries dominate (0DTE for entries)"
+    cellL(11, "Use")
+    cellR(11, hint, str.startswith(hint, "0DTE") ? (isZ ? color.white : batCol) : (not isZ and not isS ? color.white : batCol))
     cellL(5, "Levels")
     cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
     if showFlow and gridOK and inGrid

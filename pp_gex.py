@@ -123,6 +123,25 @@ def flow_grid(cn, cq, s_n, s_q, mode, em, now):
             "charm": charm, "vanna": vanna}
 
 
+def zero_dominance(sets):
+    """Biggest 0DTE strike vs biggest strike across all expiries (0..1).
+    High = today's expiry is what moves price; low = the bigger expiries dominate."""
+    big = lambda st: max([abs(g) for _, g, _ in st.get("strikes", [])] or [0])
+    a = big(sets["all"])
+    return round(big(sets["zero"]) / a, 3) if a else 0.0
+
+
+def opex_kind(date_str):
+    """0 = normal, 1 = monthly expiration (3rd Friday), 2 = quarterly (Mar/Jun/Sep/Dec)."""
+    try:
+        d = datetime.strptime(date_str, "%Y-%m-%d")
+    except ValueError:
+        return 0
+    if d.weekday() == 4 and 15 <= d.day <= 21:
+        return 2 if d.month in (3, 6, 9, 12) else 1
+    return 0
+
+
 def vol_now(key):
     try:
         return float(yf.Ticker(VOL_INDEX[key]).history(period="5d", interval="5m")["Close"].dropna().iloc[-1])
@@ -388,6 +407,7 @@ def compute_asset(key):
         "spot": round(s_n, 2),
         "spot_from_futures": implied,
         "iv_ref": vol_now(key),
+        "zdom": zero_dominance(sets),
         "grid_ms": int(datetime.now(timezone.utc).timestamp() * 1000),
         "etf_spot": round(s_q, 2),
         "bucket": BUCKET,
@@ -488,6 +508,8 @@ def auto_block(lv):
             q = pl.get(k, {})
             out += [f"{P}_{m}_PCW   = {q.get('call_wall', 0):.2f}", f"{P}_{m}_PPW   = {q.get('put_wall', 0):.2f}",
                     f"{P}_{m}_PFLIP = {q.get('flip', 0):.2f}"]
+        zx = (A["zero_dte"]["expirations"] or [""])[0] if A else ""
+        out += [f"{P}_ZDOM      = {(A or {}).get('zdom', 0):.3f}", f"{P}_OPEX      = {opex_kind(zx)}"]
         out += [f"{P}_IVREF     = {(A or {}).get('iv_ref', 0):.2f}", f"{P}_GRID_TS   = {(A or {}).get('grid_ms', 0)}"]
         z = A["zero_dte"]["expirations"] if A else []
         out += [f'{P}_Z_EXP     = "{z[0] if z else ""}"', f"{P}_EM_PTS    = {(A or {}).get('em_pts', 0):.2f}",
