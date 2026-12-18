@@ -349,8 +349,11 @@ if barstate.islast
                 bool chase = (k > 0 and fl > 0) or (k < 0 and fl < 0)
                 color mc = mapCol
                 string mt = (k > 0 ? "+" : "") + str.tostring(k * stp, "#") + "  " + (fl >= 0 ? "▲ dealers BUY " : "▼ dealers SELL ") + fmtUsd(fl) + (chase ? "  ⚠ chase" : "  fade")
-                lns.push(line.new(time, tgt, time + (lblOff + 6) * barMs, tgt, xloc=xloc.bar_time, color=color.new(mc, 30), width=1, style=line.style_dotted))
-                lbs.push(label.new(time + (lblOff + 6) * barMs, tgt, mt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 15), textcolor=mc, size=size.tiny, text_font_family=font.family_monospace))
+                float th = keyHs * 0.8
+                if showGlow
+                    bxs.push(box.new(time, tgt + th * 1.4, time + (lblOff + 6) * barMs, tgt - th * 1.4, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(mc, 92)))
+                bxs.push(box.new(time, tgt + th / 2, time + (lblOff + 6) * barMs, tgt - th / 2, xloc=xloc.bar_time, border_color=color.new(mc, 20), border_width=1, bgcolor=color.new(mc, 75)))
+                lbs.push(label.new(time + (lblOff + 6) * barMs, tgt, "⚑ " + mt + "  " + str.tostring(tgt, "#,###.##"), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 8), textcolor=mc, size=size.small, text_font_family=font.family_monospace))
 
     float maxAbs = 0.0
     for g in eg
