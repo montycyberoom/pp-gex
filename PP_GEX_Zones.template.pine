@@ -91,6 +91,7 @@ tblSizeIn = input.string("Small", "Dashboard size", options=["Tiny", "Small", "N
 showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Live: recalculated at the current price, clock and IV (VXN / VIX / GVZ) on every bar. Options positions themselves update with each bot run.\nCharm = dealer buying/selling from time decay alone (strongest 2–4 PM and into expiry).\nVanna = dealer buying/selling if implied volatility drops 1 point (e.g. after CPI/FOMC).\nA tailwind filter, not an entry signal.")
 showGhost = input.bool(true, "Previous levels (ghosts)", group=grpSty, tooltip="When the levels update during the day, the old call wall, put wall and flip stay on the chart, faded and dotted, up to the candle where they changed.")
 showMap   = input.bool(true, "Dealer hedge map", group=grpSty, tooltip="What dealers are forced to do if price moves there: ▼ SELL / ▲ BUY, in dollars of futures and stock.\nRising price + dealers SELL, or falling price + dealers BUY = they push price back (fade).\nRising + BUY, or falling + SELL = they chase the move (⚠ acceleration).")
+mapCol    = input.color(#FF2D2D, "Dealer tag color", group=grpSty)
 mapStep   = input.float(100.0, "Hedge map step (NQ pts)", minval=5, group=grpSty)
 showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="0DTE mode only. The biggest positive-gamma (⊕) 0DTE strike within one expected move of price: the pin. Charm hedging tends to pull price toward it into the close. Hidden when there is no ⊕ strike nearby.")
 tSz       = tblSizeIn == "Tiny" ? size.tiny : tblSizeIn == "Normal" ? size.normal : tblSizeIn == "Large" ? size.large : tblSizeIn == "Huge" ? size.huge : size.small
@@ -346,7 +347,7 @@ if barstate.islast
             if gxT >= 0 and gxT <= GN - 1
                 float fl = hAt(gxT) - hNow
                 bool chase = (k > 0 and fl > 0) or (k < 0 and fl < 0)
-                color mc = fl >= 0 ? posCol : negCol
+                color mc = mapCol
                 string mt = (k > 0 ? "+" : "") + str.tostring(k * stp, "#") + "  " + (fl >= 0 ? "▲ dealers BUY " : "▼ dealers SELL ") + fmtUsd(fl) + (chase ? "  ⚠ chase" : "  fade")
                 lns.push(line.new(time, tgt, time + (lblOff + 6) * barMs, tgt, xloc=xloc.bar_time, color=color.new(mc, 30), width=1, style=line.style_dotted))
                 lbs.push(label.new(time + (lblOff + 6) * barMs, tgt, mt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 15), textcolor=mc, size=size.tiny, text_font_family=font.family_monospace))
