@@ -496,8 +496,20 @@ def print_report(lv):
                 print(f"  FOCUS {i}: {kk:g}  score {sc}  [{t}]")
 
 
+def levels_ms_from_stamp(stamp):
+    """'2026-12-18 09:29 ET' -> ms, or 0."""
+    try:
+        t = datetime.strptime((stamp or "")[:16], "%Y-%m-%d %H:%M").replace(tzinfo=ET)
+        return int(t.timestamp() * 1000)
+    except ValueError:
+        return 0
+
+
 def levels_ms(lv):
     """When the levels on the chart were computed (ms). Older files only have the text stamp."""
+    from_stamp = levels_ms_from_stamp(lv.get("levels_from"))
+    if from_stamp:
+        return from_stamp
     if lv.get("levels_ms"):
         return lv["levels_ms"]
     try:
@@ -602,7 +614,7 @@ def main():
         out = dict(prev)
         out["updated_et"], out["updated_ms"] = lv["updated_et"], lv["updated_ms"]
         out["levels_from"] = prev_from
-        out["levels_ms"] = prev.get("levels_ms", prev.get("updated_ms", 0))
+        out["levels_ms"] = levels_ms_from_stamp(prev_from) or prev.get("levels_ms", prev.get("updated_ms", 0))
         out["locked"] = True
         # Levels stay frozen, but the live dealer-flow grid (charm/vanna by price and time) and
         # its IV reference are refreshed every run so the flow rows stay current.
