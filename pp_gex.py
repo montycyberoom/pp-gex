@@ -450,9 +450,21 @@ def print_report(lv):
                 print(f"  FOCUS {i}: {kk:g}  score {sc}  [{t}]")
 
 
+def levels_ms(lv):
+    """When the levels on the chart were computed (ms). Older files only have the text stamp."""
+    if lv.get("levels_ms"):
+        return lv["levels_ms"]
+    try:
+        t = datetime.strptime(lv.get("levels_from", "")[:16], "%Y-%m-%d %H:%M").replace(tzinfo=ET)
+        return int(t.timestamp() * 1000)
+    except ValueError:
+        return lv["updated_ms"]
+
+
 def auto_block(lv):
     """Pine constants for every market and mode."""
-    out = [f'AUTO_STAMP  = "{lv.get("levels_from", lv["updated_et"])}"', f"AUTO_TS     = {lv['updated_ms']}"]
+    out = [f'AUTO_STAMP  = "{lv.get("levels_from", lv["updated_et"])}"', f"AUTO_TS     = {lv['updated_ms']}",
+           f"LEVELS_TS   = {levels_ms(lv)}"]
     empty = {"call_wall": 0, "put_wall": 0, "flip": 0, "total_gex_b": 0, "strikes": [], "ext_up": [],
              "ext_dn": [], "focus": [], "expirations": []}
     for key in ASSETS:
@@ -471,6 +483,11 @@ def auto_block(lv):
                     f"{P}_{m}_GSPAN = {g.get('span_h', 0):.3f}",
                     f'{P}_{m}_CGRID = "{",".join(f"{x:g}" for x in g.get("charm", []))}"',
                     f'{P}_{m}_VGRID = "{",".join(f"{x:g}" for x in g.get("vanna", []))}"']
+        pl = (lv.get("prev_levels") or {}).get(key, {})
+        for m, k in (("A", "all"), ("Z", "zero_dte"), ("S", "swing")):
+            q = pl.get(k, {})
+            out += [f"{P}_{m}_PCW   = {q.get('call_wall', 0):.2f}", f"{P}_{m}_PPW   = {q.get('put_wall', 0):.2f}",
+                    f"{P}_{m}_PFLIP = {q.get('flip', 0):.2f}"]
         out += [f"{P}_IVREF     = {(A or {}).get('iv_ref', 0):.2f}", f"{P}_GRID_TS   = {(A or {}).get('grid_ms', 0)}"]
         z = A["zero_dte"]["expirations"] if A else []
         out += [f'{P}_Z_EXP     = "{z[0] if z else ""}"', f"{P}_EM_PTS    = {(A or {}).get('em_pts', 0):.2f}",
@@ -536,6 +553,7 @@ def main():
         out = dict(prev)
         out["updated_et"], out["updated_ms"] = lv["updated_et"], lv["updated_ms"]
         out["levels_from"] = prev_from
+        out["levels_ms"] = prev.get("levels_ms", prev.get("updated_ms", 0))
         out["locked"] = True
         # Levels stay frozen, but the live dealer-flow grid (charm/vanna by price and time) and
         # its IV reference are refreshed every run so the flow rows stay current.
@@ -552,7 +570,13 @@ def main():
     else:
         out = dict(lv)
         out["levels_from"] = lv["updated_et"]
+        out["levels_ms"] = lv["updated_ms"]
         out["locked"] = False
+        # remember the previous levels so the chart can show where they were (ghosts)
+        if prev and "assets" in prev:
+            out["prev_levels"] = {k: {m: {f: A[m].get(f, 0) for f in ("call_wall", "put_wall", "flip")}
+                                      for m in ("all", "zero_dte", "swing") if m in A}
+                                  for k, A in prev["assets"].items()}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
     render_pine(out)
