@@ -88,6 +88,22 @@ def hours_to_close(now):
     return (t - now).total_seconds() / 3600
 
 
+_erf = np.vectorize(math.erf)
+
+
+def dealer_shares(S, df, r=RISK_FREE):
+    """Dealers' net option delta in shares of the underlying (long calls, short puts)."""
+    if df.empty:
+        return 0.0
+    K, iv = df["strike"].values, np.maximum(df["iv"].values, 0.01)
+    T = np.maximum(df["T"].values, 0.25 / (365 * 24))
+    d1 = (np.log(S / K) + (r + 0.5 * iv ** 2) * T) / (iv * np.sqrt(T))
+    nd1 = 0.5 * (1 + _erf(d1 / math.sqrt(2)))
+    delta = np.where(df["type"].values == "call", nd1, nd1 - 1)
+    sign = np.where(df["type"].values == "call", 1.0, -1.0)
+    return float((sign * df["oi"].values * 100 * delta).sum())
+
+
 def flow_grid(cn, cq, s_n, s_q, mode, em, now):
     """Charm and vanna across a range of prices and times, so the indicator can read
     the dealer flow at the live price and clock instead of only at the run's price.
@@ -100,6 +116,16 @@ def flow_grid(cn, cq, s_n, s_q, mode, em, now):
     mults = np.linspace((s_n - half) / s_n, (s_n + half) / s_n, GRID_N)
     hs = np.linspace(0, span, GRID_H)
     charm, vanna = [], []
+    # hedge map: $ dealers must buy (+) or sell (-) to stay hedged if price moves from the
+    # run's price to each grid price (gamma hedging, positions and IV held fixed)
+    base = [(dealer_shares(s_n, dn), s_n), (dealer_shares(s_q, dq), s_q)]
+    hedge = []
+    for m in mults:
+        tot = 0.0
+        for (b, S0), df in zip(base, (dn, dq)):
+            if not df.empty:
+                tot += -(dealer_shares(S0 * m, df) - b) * S0 * m
+        hedge.append(round(tot / 1e6, 1))
     for h in hs:
         row = []
         for m in mults:
@@ -120,7 +146,26 @@ def flow_grid(cn, cq, s_n, s_q, mode, em, now):
                 vanna.append(round(tot_v / 1e6, 1))
         charm += row
     return {"lo": round(s_n - half, 2), "hi": round(s_n + half, 2), "span_h": round(span, 3),
-            "charm": charm, "vanna": vanna}
+            "charm": charm, "vanna": vanna, "hedge": hedge}
+
+
+def zero_dominance(sets):
+    """Biggest 0DTE strike vs biggest strike across all expiries (0..1).
+    High = today's expiry is what moves price; low = the bigger expiries dominate."""
+    big = lambda st: max([abs(g) for _, g, _ in st.get("strikes", [])] or [0])
+    a = big(sets["all"])
+    return round(big(sets["zero"]) / a, 3) if a else 0.0
+
+
+def opex_kind(date_str):
+    """0 = normal, 1 = monthly expiration (3rd Friday), 2 = quarterly (Mar/Jun/Sep/Dec)."""
+    try:
+        d = datetime.strptime(date_str, "%Y-%m-%d")
+    except ValueError:
+        return 0
+    if d.weekday() == 4 and 15 <= d.day <= 21:
+        return 2 if d.month in (3, 6, 9, 12) else 1
+    return 0
 
 
 def vol_now(key):
@@ -388,6 +433,7 @@ def compute_asset(key):
         "spot": round(s_n, 2),
         "spot_from_futures": implied,
         "iv_ref": vol_now(key),
+        "zdom": zero_dominance(sets),
         "grid_ms": int(datetime.now(timezone.utc).timestamp() * 1000),
         "etf_spot": round(s_q, 2),
         "bucket": BUCKET,
@@ -482,12 +528,15 @@ def auto_block(lv):
             out += [f"{P}_{m}_GLO   = {g.get('lo', 0):.2f}", f"{P}_{m}_GHI   = {g.get('hi', 0):.2f}",
                     f"{P}_{m}_GSPAN = {g.get('span_h', 0):.3f}",
                     f'{P}_{m}_CGRID = "{",".join(f"{x:g}" for x in g.get("charm", []))}"',
-                    f'{P}_{m}_VGRID = "{",".join(f"{x:g}" for x in g.get("vanna", []))}"']
+                    f'{P}_{m}_VGRID = "{",".join(f"{x:g}" for x in g.get("vanna", []))}"',
+                    f'{P}_{m}_HGRID = "{",".join(f"{x:g}" for x in g.get("hedge", []))}"']
         pl = (lv.get("prev_levels") or {}).get(key, {})
         for m, k in (("A", "all"), ("Z", "zero_dte"), ("S", "swing")):
             q = pl.get(k, {})
             out += [f"{P}_{m}_PCW   = {q.get('call_wall', 0):.2f}", f"{P}_{m}_PPW   = {q.get('put_wall', 0):.2f}",
                     f"{P}_{m}_PFLIP = {q.get('flip', 0):.2f}"]
+        zx = (A["zero_dte"]["expirations"] or [""])[0] if A else ""
+        out += [f"{P}_ZDOM      = {(A or {}).get('zdom', 0):.3f}", f"{P}_OPEX      = {opex_kind(zx)}"]
         out += [f"{P}_IVREF     = {(A or {}).get('iv_ref', 0):.2f}", f"{P}_GRID_TS   = {(A or {}).get('grid_ms', 0)}"]
         z = A["zero_dte"]["expirations"] if A else []
         out += [f'{P}_Z_EXP     = "{z[0] if z else ""}"', f"{P}_EM_PTS    = {(A or {}).get('em_pts', 0):.2f}",
