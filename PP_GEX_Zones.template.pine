@@ -43,6 +43,7 @@ gLo       = useAuto ? pf(NQ_A_GLO, NQ_Z_GLO, NQ_S_GLO, ES_A_GLO, ES_Z_GLO, ES_S_
 gHi       = useAuto ? pf(NQ_A_GHI, NQ_Z_GHI, NQ_S_GHI, ES_A_GHI, ES_Z_GHI, ES_S_GHI, GC_A_GHI, GC_Z_GHI, GC_S_GHI) : 0.0
 gSpan     = useAuto ? pf(NQ_A_GSPAN, NQ_Z_GSPAN, NQ_S_GSPAN, ES_A_GSPAN, ES_Z_GSPAN, ES_S_GSPAN, GC_A_GSPAN, GC_Z_GSPAN, GC_S_GSPAN) : 0.0
 cGridTxt  = useAuto ? ps(NQ_A_CGRID, NQ_Z_CGRID, NQ_S_CGRID, ES_A_CGRID, ES_Z_CGRID, ES_S_CGRID, GC_A_CGRID, GC_Z_CGRID, GC_S_CGRID) : ""
+hGridTxt  = useAuto ? ps(NQ_A_HGRID, NQ_Z_HGRID, NQ_S_HGRID, ES_A_HGRID, ES_Z_HGRID, ES_S_HGRID, GC_A_HGRID, GC_Z_HGRID, GC_S_HGRID) : ""
 vGridTxt  = useAuto ? ps(NQ_A_VGRID, NQ_Z_VGRID, NQ_S_VGRID, ES_A_VGRID, ES_Z_VGRID, ES_S_VGRID, GC_A_VGRID, GC_Z_VGRID, GC_S_VGRID) : ""
 ivRef     = isES ? ES_IVREF : isGC ? GC_IVREF : NQ_IVREF
 gridTs    = isES ? ES_GRID_TS : isGC ? GC_GRID_TS : NQ_GRID_TS
@@ -89,6 +90,8 @@ tblPos    = input.string("Top right", "Dashboard position", options=["Top right"
 tblSizeIn = input.string("Small", "Dashboard size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=grpSty, tooltip="Text size of the dashboard table. The table grows and shrinks with it.")
 showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Live: recalculated at the current price, clock and IV (VXN / VIX / GVZ) on every bar. Options positions themselves update with each bot run.\nCharm = dealer buying/selling from time decay alone (strongest 2–4 PM and into expiry).\nVanna = dealer buying/selling if implied volatility drops 1 point (e.g. after CPI/FOMC).\nA tailwind filter, not an entry signal.")
 showGhost = input.bool(true, "Previous levels (ghosts)", group=grpSty, tooltip="When the levels update during the day, the old call wall, put wall and flip stay on the chart, faded and dotted, up to the candle where they changed.")
+showMap   = input.bool(true, "Dealer hedge map", group=grpSty, tooltip="What dealers are forced to do if price moves there: ▼ SELL / ▲ BUY, in dollars of futures and stock.\nRising price + dealers SELL, or falling price + dealers BUY = they push price back (fade).\nRising + BUY, or falling + SELL = they chase the move (⚠ acceleration).")
+mapStep   = input.float(100.0, "Hedge map step (NQ pts)", minval=5, group=grpSty)
 showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="0DTE mode only. The biggest positive-gamma (⊕) 0DTE strike within one expected move of price: the pin. Charm hedging tends to pull price toward it into the close. Hidden when there is no ⊕ strike nearby.")
 tSz       = tblSizeIn == "Tiny" ? size.tiny : tblSizeIn == "Normal" ? size.normal : tblSizeIn == "Large" ? size.large : tblSizeIn == "Huge" ? size.huge : size.small
 
@@ -138,6 +141,12 @@ toNums(string txt) =>
     a
 var float[] cGrid = toNums(cGridTxt)
 var float[] vGrid = toNums(vGridTxt)
+var float[] hGrid = toNums(hGridTxt)
+// hedge $M at fractional grid column x
+hAt(float x) =>
+    int i0 = math.max(0, math.min(GN - 2, math.floor(x)))
+    float f = math.max(0.0, math.min(1.0, x - i0))
+    hGrid.get(i0) * (1 - f) + hGrid.get(i0 + 1) * f
 gridOK = cGrid.size() == GN * GH and vGrid.size() == GN and gHi > gLo
 volNow = request.security(volSym, timeframe.period, close, ignore_invalid_symbol=true)
 // charm $M/day at grid column x (0..GN-1, fractional) and time slice row y (0..GH-1, fractional)
@@ -326,6 +335,21 @@ if barstate.islast
         float mp = conv(cMagnet)
         lns.push(line.new(leftT, mp, rightT, mp, xloc=xloc.bar_time, color=color.new(#E879F9, 20), width=1, style=line.style_dashed))
         lbs.push(label.new(time + lblOff * barMs, mp, "⏳ CHARM MAGNET  " + str.tostring(mp, "#,###"), xloc=xloc.bar_time, style=label.style_label_right, color=color.new(#05070d, 8), textcolor=#E879F9, size=size.tiny, text_font_family=font.family_monospace))
+
+    // dealer hedge map: what dealers must do if price moves +/- 1 and 2 steps from here
+    if showMap and gridOK and inGrid and hGrid.size() == GN
+        float stp = mapStep * sc
+        float hNow = hAt(gx)
+        for k in array.from(-2, -1, 1, 2)
+            float tgt = close + k * stp
+            float gxT = (unconv(tgt) - gLo) / (gHi - gLo) * (GN - 1)
+            if gxT >= 0 and gxT <= GN - 1
+                float fl = hAt(gxT) - hNow
+                bool chase = (k > 0 and fl > 0) or (k < 0 and fl < 0)
+                color mc = fl >= 0 ? posCol : negCol
+                string mt = (k > 0 ? "+" : "") + str.tostring(k * stp, "#") + "  " + (fl >= 0 ? "▲ dealers BUY " : "▼ dealers SELL ") + fmtUsd(fl) + (chase ? "  ⚠ chase" : "  fade")
+                lns.push(line.new(time, tgt, time + (lblOff + 6) * barMs, tgt, xloc=xloc.bar_time, color=color.new(mc, 30), width=1, style=line.style_dotted))
+                lbs.push(label.new(time + (lblOff + 6) * barMs, tgt, mt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 15), textcolor=mc, size=size.tiny, text_font_family=font.family_monospace))
 
     float maxAbs = 0.0
     for g in eg

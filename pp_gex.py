@@ -88,6 +88,22 @@ def hours_to_close(now):
     return (t - now).total_seconds() / 3600
 
 
+_erf = np.vectorize(math.erf)
+
+
+def dealer_shares(S, df, r=RISK_FREE):
+    """Dealers' net option delta in shares of the underlying (long calls, short puts)."""
+    if df.empty:
+        return 0.0
+    K, iv = df["strike"].values, np.maximum(df["iv"].values, 0.01)
+    T = np.maximum(df["T"].values, 0.25 / (365 * 24))
+    d1 = (np.log(S / K) + (r + 0.5 * iv ** 2) * T) / (iv * np.sqrt(T))
+    nd1 = 0.5 * (1 + _erf(d1 / math.sqrt(2)))
+    delta = np.where(df["type"].values == "call", nd1, nd1 - 1)
+    sign = np.where(df["type"].values == "call", 1.0, -1.0)
+    return float((sign * df["oi"].values * 100 * delta).sum())
+
+
 def flow_grid(cn, cq, s_n, s_q, mode, em, now):
     """Charm and vanna across a range of prices and times, so the indicator can read
     the dealer flow at the live price and clock instead of only at the run's price.
@@ -100,6 +116,16 @@ def flow_grid(cn, cq, s_n, s_q, mode, em, now):
     mults = np.linspace((s_n - half) / s_n, (s_n + half) / s_n, GRID_N)
     hs = np.linspace(0, span, GRID_H)
     charm, vanna = [], []
+    # hedge map: $ dealers must buy (+) or sell (-) to stay hedged if price moves from the
+    # run's price to each grid price (gamma hedging, positions and IV held fixed)
+    base = [(dealer_shares(s_n, dn), s_n), (dealer_shares(s_q, dq), s_q)]
+    hedge = []
+    for m in mults:
+        tot = 0.0
+        for (b, S0), df in zip(base, (dn, dq)):
+            if not df.empty:
+                tot += -(dealer_shares(S0 * m, df) - b) * S0 * m
+        hedge.append(round(tot / 1e6, 1))
     for h in hs:
         row = []
         for m in mults:
@@ -120,7 +146,7 @@ def flow_grid(cn, cq, s_n, s_q, mode, em, now):
                 vanna.append(round(tot_v / 1e6, 1))
         charm += row
     return {"lo": round(s_n - half, 2), "hi": round(s_n + half, 2), "span_h": round(span, 3),
-            "charm": charm, "vanna": vanna}
+            "charm": charm, "vanna": vanna, "hedge": hedge}
 
 
 def zero_dominance(sets):
@@ -502,7 +528,8 @@ def auto_block(lv):
             out += [f"{P}_{m}_GLO   = {g.get('lo', 0):.2f}", f"{P}_{m}_GHI   = {g.get('hi', 0):.2f}",
                     f"{P}_{m}_GSPAN = {g.get('span_h', 0):.3f}",
                     f'{P}_{m}_CGRID = "{",".join(f"{x:g}" for x in g.get("charm", []))}"',
-                    f'{P}_{m}_VGRID = "{",".join(f"{x:g}" for x in g.get("vanna", []))}"']
+                    f'{P}_{m}_VGRID = "{",".join(f"{x:g}" for x in g.get("vanna", []))}"',
+                    f'{P}_{m}_HGRID = "{",".join(f"{x:g}" for x in g.get("hedge", []))}"']
         pl = (lv.get("prev_levels") or {}).get(key, {})
         for m, k in (("A", "all"), ("Z", "zero_dte"), ("S", "swing")):
             q = pl.get(k, {})
