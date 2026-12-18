@@ -460,7 +460,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 12, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 14, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -495,6 +495,32 @@ if showTbl and barstate.islast
     float dExp = zp.size() == 3 ? (timestamp("America/New_York", int(str.tonumber(zp.get(0))), int(str.tonumber(zp.get(1))), int(str.tonumber(zp.get(2))), 16, 0) - time) / 86400000.0 : na
     int nyMin = hour(time, "America/New_York") * 60 + minute(time, "America/New_York")
     string hint = na(dExp) ? "—" : opx > 0 and dExp < 1 and nyMin < 11 * 60 ? "ALL · " + (opx == 2 ? "quarterly" : "monthly") + " expiration: expect sweeps, big strikes pin early" : opx > 0 and dExp < 1 ? "0DTE · after expiration: big strikes released" : dExp > 1.5 ? "ALL · next expiry " + zExp : zDom >= 0.35 ? "0DTE · today's expiry drives price" : "ALL · bigger expiries dominate (0DTE for entries)"
+    // dealer hedge map in the table too (the chart tags can sit behind the table)
+    if showMap and gridOK and inGrid and hGrid.size() == GN
+        float stp2 = mapStep * sc
+        float h0 = hAt(gx)
+        string upS = ""
+        string dnS = ""
+        for k in array.from(1, 2)
+            float gU = (unconv(close + k * stp2) - gLo) / (gHi - gLo) * (GN - 1)
+            float gD = (unconv(close - k * stp2) - gLo) / (gHi - gLo) * (GN - 1)
+            if gU >= 0 and gU <= GN - 1
+                float fu = hAt(gU) - h0
+                upS += (k > 1 ? "  " : "") + "+" + str.tostring(k * stp2, "#") + (fu >= 0 ? " ▲" : " ▼") + fmtUsd(fu) + (fu > 0 ? " ⚠" : "")
+            if gD >= 0 and gD <= GN - 1
+                float fd = hAt(gD) - h0
+                dnS += (k > 1 ? "  " : "") + "−" + str.tostring(k * stp2, "#") + (fd >= 0 ? " ▲" : " ▼") + fmtUsd(fd) + (fd < 0 ? " ⚠" : "")
+        float fu1 = hAt((unconv(close + stp2) - gLo) / (gHi - gLo) * (GN - 1)) - h0
+        float fd1 = hAt((unconv(close - stp2) - gLo) / (gHi - gLo) * (GN - 1)) - h0
+        cellL(12, "If up")
+        cellR(12, (upS == "" ? "—" : upS) + (fu1 <= 0 ? "  · fade" : "  · ⚠ chase"), fu1 <= 0 ? posCol : negCol)
+        cellL(13, "If down")
+        cellR(13, (dnS == "" ? "—" : dnS) + (fd1 >= 0 ? "  · fade" : "  · ⚠ chase"), fd1 >= 0 ? posCol : negCol)
+    else
+        tbl.cell(0, 12, "")
+        tbl.cell(1, 12, "")
+        tbl.cell(0, 13, "")
+        tbl.cell(1, 13, "")
     cellL(11, "Use")
     cellR(11, hint, str.startswith(hint, "0DTE") ? (isZ ? color.white : batCol) : (not isZ and not isS ? color.white : batCol))
     cellL(5, "Levels")
