@@ -274,6 +274,7 @@ qqqCol    = input.color(#9EE7FF, "QQQ share (source bars)", group=grpSty)
 keyH      = input.float(6.0, "Key zone height (pts)", minval=0.25, group=grpSty)
 extraH    = input.float(4.0, "Strike zone max height (pts)", minval=0.25, group=grpSty)
 mergeDist = input.float(20.0, "Merge levels closer than (pts)", minval=0, group=grpSty)
+wallExt   = input.string("Long", "Walls extend", options=["Normal", "Long", "Full chart"], group=grpSty, tooltip="Extra length for the call wall, put wall and flip only, so you can watch price push into them. Other strikes keep the normal length.")
 padBars   = input.int(25, "Zones extend right (bars)", minval=0, maxval=400, group=grpSty)
 lblOff    = input.int(2, "Label distance from last bar", minval=0, maxval=100, group=grpSty)
 showSrc   = input.bool(true, "Source bars (NDX vs QQQ)", group=grpSty)
@@ -664,6 +665,12 @@ if barstate.islast
         float zh  = keyHs * (0.7 + 0.6 * rel)
         string fTag = kf.get(i)
         drawZone(p, zh, kc.get(i), (fTag != "" ? "◆" + fTag + " · " : "") + kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##"), rel, showMid, rel >= 0.999, share)
+        string kName = kn.get(i)
+        if wallExt != "Normal" and (str.contains(kName, "WALL") or str.contains(kName, "FLIP"))
+            int wEnd = rightT + padBars * 4 * barMs
+            color wc = kc.get(i)
+            bxs.push(box.new(rightT, p + zh / 2, wEnd, p - zh / 2, xloc=xloc.bar_time, extend=wallExt == "Full chart" ? extend.right : extend.none, border_color=color.new(wc, 35), border_width=1, border_style=line.style_dashed, bgcolor=color.new(wc, 85)))
+            lns.push(line.new(rightT, p, wEnd, p, xloc=xloc.bar_time, extend=wallExt == "Full chart" ? extend.right : extend.none, color=color.new(wc, 30), width=1, style=line.style_dotted))
         if fTag != ""
             bxs.push(box.new(leftT, p + zh / 2 + 3 * sc, rightT, p - zh / 2 - 3 * sc, xloc=xloc.bar_time, border_color=color.new(focCol, 0), border_width=2, bgcolor=na))
 
