@@ -23,7 +23,7 @@ import math
 import os
 import sys
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -57,12 +57,12 @@ def bs_gamma(S, K, T, iv, r=RISK_FREE):
     return pdf / (S * iv * np.sqrt(T))
 
 
-def bs_flows(S, df, r=RISK_FREE):
+def bs_flows(S, df, r=RISK_FREE, floor_h=2.0):
     """Dealer hedge flows in $ (same dealer convention as GEX: long calls, short puts).
     charm: $ dealers must buy (+) or sell (-) per day as time passes, price and IV unchanged.
     vanna: $ dealers must buy (+) or sell (-) if IV drops 1 vol point."""
     K, iv = df["strike"].values, np.maximum(df["iv"].values, 0.01)
-    T = np.maximum(df["T"].values, 2 / (365 * 24))          # floor: 2 hours
+    T = np.maximum(df["T"].values, floor_h / (365 * 24))     # floor (default 2 hours)
     sq = np.sqrt(T)
     d1 = (np.log(S / K) + (r + 0.5 * iv ** 2) * T) / (iv * sq)
     d2 = d1 - iv * sq
@@ -72,6 +72,63 @@ def bs_flows(S, df, r=RISK_FREE):
     sign = np.where(df["type"].values == "call", 1.0, -1.0)
     pos = sign * df["oi"].values * 100
     return -pos * charm / 365 * S, pos * vanna * 0.01 * S
+
+
+VOL_INDEX = {"nq": "^VXN", "es": "^VIX", "gc": "^GVZ"}   # live IV gauge the indicator reads for vanna
+GRID_N, GRID_H = 17, 8                                    # spot points x time slices in the flow grid
+
+
+def hours_to_close(now):
+    """Hours from now (ET) to the next 4 PM ET weekday close."""
+    t = now.replace(hour=16, minute=0, second=0, microsecond=0)
+    if now >= t:
+        t += timedelta(days=1)
+    while t.weekday() >= 5:
+        t += timedelta(days=1)
+    return (t - now).total_seconds() / 3600
+
+
+def flow_grid(cn, cq, s_n, s_q, mode, em, now):
+    """Charm and vanna across a range of prices and times, so the indicator can read
+    the dealer flow at the live price and clock instead of only at the run's price.
+    charm[h][i]: $M/day at spot i, h slices after the run (options already expired drop out).
+    vanna[i]:    $M per -1 vol point at spot i."""
+    dn, _ = select(cn, s_n, mode)
+    dq, _ = select(cq, s_q, mode)
+    span = max(hours_to_close(now), 1.0)
+    half = 2.5 * em if em else s_n * 0.03
+    mults = np.linspace((s_n - half) / s_n, (s_n + half) / s_n, GRID_N)
+    hs = np.linspace(0, span, GRID_H)
+    charm, vanna = [], []
+    for h in hs:
+        row = []
+        for m in mults:
+            tot_c = tot_v = 0.0
+            for df, S in ((dn, s_n * m), (dq, s_q * m)):
+                if df.empty:
+                    continue
+                d = df.copy()
+                d["T"] = d["T"] - h / (365 * 24)
+                d = d[d["T"] > 0]
+                if d.empty:
+                    continue
+                c, v = bs_flows(S, d, floor_h=0.25)
+                tot_c += c.sum()
+                tot_v += v.sum()
+            row.append(round(tot_c / 1e6, 1))
+            if h == 0:
+                vanna.append(round(tot_v / 1e6, 1))
+        charm += row
+    return {"lo": round(s_n - half, 2), "hi": round(s_n + half, 2), "span_h": round(span, 3),
+            "charm": charm, "vanna": vanna}
+
+
+def vol_now(key):
+    try:
+        return float(yf.Ticker(VOL_INDEX[key]).history(period="5d", interval="5m")["Close"].dropna().iloc[-1])
+    except Exception as e:
+        print(f"  vol index skipped ({VOL_INDEX[key]}): {e}")
+        return 0.0
 
 
 def gex_dollars(S, df):
@@ -320,10 +377,18 @@ def compute_asset(key):
     magnet = max(pin)[1] if pin else 0.0
     for m in sets:
         sets[m]["charm_magnet"] = magnet
+    now = datetime.now(ET)
+    for m in sets:
+        try:
+            sets[m]["flow_grid"] = flow_grid(cn, cq, s_n, s_q, m, em_pts, now)
+        except Exception as e:
+            print(f"  flow grid skipped ({key} {m}): {e}")
     return {
         "name": NAMES[key],
         "spot": round(s_n, 2),
         "spot_from_futures": implied,
+        "iv_ref": vol_now(key),
+        "grid_ms": int(datetime.now(timezone.utc).timestamp() * 1000),
         "etf_spot": round(s_q, 2),
         "bucket": BUCKET,
         "em_iv": em_iv,
@@ -401,6 +466,12 @@ def auto_block(lv):
                     f'{P}_{m}_EXTD  = "{ext_line(st["ext_dn"])}"', f'{P}_{m}_FOCUS = "{focus_line(st["focus"])}"',
                     f"{P}_{m}_CHARM = {st.get('charm_m', 0):.1f}", f"{P}_{m}_VANNA = {st.get('vanna_m', 0):.1f}",
                     f"{P}_{m}_CMAG  = {st.get('charm_magnet', 0):.2f}"]
+            g = st.get("flow_grid") or {}
+            out += [f"{P}_{m}_GLO   = {g.get('lo', 0):.2f}", f"{P}_{m}_GHI   = {g.get('hi', 0):.2f}",
+                    f"{P}_{m}_GSPAN = {g.get('span_h', 0):.3f}",
+                    f'{P}_{m}_CGRID = "{",".join(f"{x:g}" for x in g.get("charm", []))}"',
+                    f'{P}_{m}_VGRID = "{",".join(f"{x:g}" for x in g.get("vanna", []))}"']
+        out += [f"{P}_IVREF     = {(A or {}).get('iv_ref', 0):.2f}", f"{P}_GRID_TS   = {(A or {}).get('grid_ms', 0)}"]
         z = A["zero_dte"]["expirations"] if A else []
         out += [f'{P}_Z_EXP     = "{z[0] if z else ""}"', f"{P}_EM_PTS    = {(A or {}).get('em_pts', 0):.2f}",
                 f"{P}_OK        = {'true' if A else 'false'}"]
@@ -466,6 +537,17 @@ def main():
         out["updated_et"], out["updated_ms"] = lv["updated_et"], lv["updated_ms"]
         out["levels_from"] = prev_from
         out["locked"] = True
+        # Levels stay frozen, but the live dealer-flow grid (charm/vanna by price and time) and
+        # its IV reference are refreshed every run so the flow rows stay current.
+        out["assets"] = {k: dict(v) for k, v in prev["assets"].items()}
+        for key, A in lv["assets"].items():
+            if key in out["assets"]:
+                tgt = out["assets"][key]
+                tgt["iv_ref"], tgt["grid_ms"] = A.get("iv_ref", 0), A.get("grid_ms", 0)
+                for m in ("all", "zero_dte", "swing"):
+                    if m in A and "flow_grid" in A[m] and m in tgt:
+                        tgt[m] = dict(tgt[m])
+                        tgt[m]["flow_grid"] = A[m]["flow_grid"]
         print(f"\nSession lock: keeping levels from {prev_from}; fresh run saved to levels_latest.json.")
     else:
         out = dict(lv)
