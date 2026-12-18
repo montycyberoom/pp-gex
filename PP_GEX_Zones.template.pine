@@ -206,7 +206,7 @@ if inRth and not inRth[1]
 else if inRth
     rHi := math.max(rHi, high)
     rLo := math.min(rLo, low)
-nyUsed = na(emNQ) or emNQ <= 0 or na(rOpen) ? na : math.max(rHi - rOpen, rOpen - rLo) / emNQ * 100
+nyUsed = na(emNQ) or emNQ <= 0 or na(rOpen) or not inRth ? na : math.max(rHi - rOpen, rOpen - rLo) / emNQ * 100
 
 // ═════════════ TIME ═════════════
 var int dayStart = na
