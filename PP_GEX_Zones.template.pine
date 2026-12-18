@@ -39,6 +39,18 @@ emPtsSrc  = useAuto ? (isES ? ES_EM_PTS : isGC ? GC_EM_PTS : NQ_EM_PTS) : 0.0
 zExp      = isES ? ES_Z_EXP : isGC ? GC_Z_EXP : NQ_Z_EXP
 charmM    = useAuto ? pf(NQ_A_CHARM, NQ_Z_CHARM, NQ_S_CHARM, ES_A_CHARM, ES_Z_CHARM, ES_S_CHARM, GC_A_CHARM, GC_Z_CHARM, GC_S_CHARM) : na
 vannaM    = useAuto ? pf(NQ_A_VANNA, NQ_Z_VANNA, NQ_S_VANNA, ES_A_VANNA, ES_Z_VANNA, ES_S_VANNA, GC_A_VANNA, GC_Z_VANNA, GC_S_VANNA) : na
+gLo       = useAuto ? pf(NQ_A_GLO, NQ_Z_GLO, NQ_S_GLO, ES_A_GLO, ES_Z_GLO, ES_S_GLO, GC_A_GLO, GC_Z_GLO, GC_S_GLO) : 0.0
+gHi       = useAuto ? pf(NQ_A_GHI, NQ_Z_GHI, NQ_S_GHI, ES_A_GHI, ES_Z_GHI, ES_S_GHI, GC_A_GHI, GC_Z_GHI, GC_S_GHI) : 0.0
+gSpan     = useAuto ? pf(NQ_A_GSPAN, NQ_Z_GSPAN, NQ_S_GSPAN, ES_A_GSPAN, ES_Z_GSPAN, ES_S_GSPAN, GC_A_GSPAN, GC_Z_GSPAN, GC_S_GSPAN) : 0.0
+cGridTxt  = useAuto ? ps(NQ_A_CGRID, NQ_Z_CGRID, NQ_S_CGRID, ES_A_CGRID, ES_Z_CGRID, ES_S_CGRID, GC_A_CGRID, GC_Z_CGRID, GC_S_CGRID) : ""
+vGridTxt  = useAuto ? ps(NQ_A_VGRID, NQ_Z_VGRID, NQ_S_VGRID, ES_A_VGRID, ES_Z_VGRID, ES_S_VGRID, GC_A_VGRID, GC_Z_VGRID, GC_S_VGRID) : ""
+ivRef     = isES ? ES_IVREF : isGC ? GC_IVREF : NQ_IVREF
+gridTs    = isES ? ES_GRID_TS : isGC ? GC_GRID_TS : NQ_GRID_TS
+volSym    = isES ? "TVC:VIX" : isGC ? "CBOE:GVZ" : "CBOE:VXN"
+volName   = isES ? "VIX" : isGC ? "GVZ" : "VXN"
+prevCW    = useAuto ? pf(NQ_A_PCW, NQ_Z_PCW, NQ_S_PCW, ES_A_PCW, ES_Z_PCW, ES_S_PCW, GC_A_PCW, GC_Z_PCW, GC_S_PCW) : 0.0
+prevPW    = useAuto ? pf(NQ_A_PPW, NQ_Z_PPW, NQ_S_PPW, ES_A_PPW, ES_Z_PPW, ES_S_PPW, GC_A_PPW, GC_Z_PPW, GC_S_PPW) : 0.0
+prevFlip  = useAuto ? pf(NQ_A_PFLIP, NQ_Z_PFLIP, NQ_S_PFLIP, ES_A_PFLIP, ES_Z_PFLIP, ES_S_PFLIP, GC_A_PFLIP, GC_Z_PFLIP, GC_S_PFLIP) : 0.0
 cMagnet   = useAuto ? pf(NQ_A_CMAG, NQ_Z_CMAG, NQ_S_CMAG, ES_A_CMAG, ES_Z_CMAG, ES_S_CMAG, GC_A_CMAG, GC_Z_CMAG, GC_S_CMAG) : 0.0
 
 // ═════════════ ② CONVERSION ═════════════
@@ -75,7 +87,8 @@ showBg    = input.bool(false, "Tint background by regime", group=grpSty)
 showTbl   = input.bool(true, "Dashboard", group=grpSty)
 tblPos    = input.string("Top right", "Dashboard position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group=grpSty)
 tblSizeIn = input.string("Small", "Dashboard size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=grpSty, tooltip="Text size of the dashboard table. The table grows and shrinks with it.")
-showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Charm = dealer buying/selling from time decay alone (strongest 2–4 PM and into expiry).\nVanna = dealer buying/selling if implied volatility drops 1 point (e.g. after CPI/FOMC).\nA tailwind filter, not an entry signal.")
+showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Live: recalculated at the current price, clock and IV (VXN / VIX / GVZ) on every bar. Options positions themselves update with each bot run.\nCharm = dealer buying/selling from time decay alone (strongest 2–4 PM and into expiry).\nVanna = dealer buying/selling if implied volatility drops 1 point (e.g. after CPI/FOMC).\nA tailwind filter, not an entry signal.")
+showGhost = input.bool(true, "Previous levels (ghosts)", group=grpSty, tooltip="When the levels update during the day, the old call wall, put wall and flip stay on the chart, faded and dotted, up to the candle where they changed.")
 showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="0DTE mode only. The biggest positive-gamma (⊕) 0DTE strike within one expected move of price: the pin. Charm hedging tends to pull price toward it into the close. Hidden when there is no ⊕ strike nearby.")
 tSz       = tblSizeIn == "Tiny" ? size.tiny : tblSizeIn == "Normal" ? size.normal : tblSizeIn == "Large" ? size.large : tblSizeIn == "Huge" ? size.huge : size.small
 
@@ -111,6 +124,56 @@ ratioCalc() =>
 useRat = nz(lockRat, liveRat)
 conv(float x) =>
     convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x + manualOff : x * useRat
+unconv(float x) =>
+    convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x - manualOff : x / useRat
+
+// ═════════════ LIVE DEALER FLOW (charm + vanna at the live price, clock and IV) ═════════════
+GN = 17
+GH = 8
+toNums(string txt) =>
+    float[] a = array.new<float>()
+    if str.length(txt) > 0
+        for p in str.split(txt, ",")
+            a.push(nz(str.tonumber(p)))
+    a
+var float[] cGrid = toNums(cGridTxt)
+var float[] vGrid = toNums(vGridTxt)
+gridOK = cGrid.size() == GN * GH and vGrid.size() == GN and gHi > gLo
+volNow = request.security(volSym, timeframe.period, close, ignore_invalid_symbol=true)
+// charm $M/day at grid column x (0..GN-1, fractional) and time slice row y (0..GH-1, fractional)
+cAt(float x, float y) =>
+    int x0 = math.max(0, math.min(GN - 2, math.floor(x)))
+    int y0 = math.max(0, math.min(GH - 2, math.floor(y)))
+    float fx = math.max(0.0, math.min(1.0, x - x0))
+    float fy = math.max(0.0, math.min(1.0, y - y0))
+    float a = cGrid.get(y0 * GN + x0) * (1 - fx) + cGrid.get(y0 * GN + x0 + 1) * fx
+    float b = cGrid.get((y0 + 1) * GN + x0) * (1 - fx) + cGrid.get((y0 + 1) * GN + x0 + 1) * fx
+    a * (1 - fy) + b * fy
+spotIdx  = unconv(close)
+gx       = gridOK ? (spotIdx - gLo) / (gHi - gLo) * (GN - 1) : na
+inGrid   = not na(gx) and gx >= 0 and gx <= GN - 1
+hrsIn    = gridTs > 0 ? (time_close - gridTs) / 3600000.0 : na
+gy       = gSpan > 0 and not na(hrsIn) ? hrsIn / gSpan * (GH - 1) : na
+charmNow = inGrid and not na(gy) and gy <= GH - 1 ? cAt(gx, math.max(0.0, gy)) : na
+// rest-of-session charm: integrate the rate from now to the close, in $M
+float charmLeft = na
+if inGrid and not na(gy) and gy < GH - 1
+    float dtH = gSpan / (GH - 1)
+    float acc = 0.0
+    float yy = math.max(0.0, gy)
+    while yy < GH - 1
+        float step = math.min(1.0, GH - 1 - yy)
+        acc += (cAt(gx, yy) + cAt(gx, yy + step)) / 2 * step * dtH / 24
+        yy += step
+    charmLeft := acc
+float vannaPer = na
+if inGrid
+    int i0 = math.max(0, math.min(GN - 2, math.floor(gx)))
+    float f = gx - i0
+    vannaPer := vGrid.get(i0) * (1 - f) + vGrid.get(i0 + 1) * f
+ivChg     = not na(volNow) and ivRef > 0 ? volNow - ivRef : na
+vannaLive = not na(vannaPer) and not na(ivChg) ? -vannaPer * ivChg : na
+dealerNet = not na(charmLeft) ? charmLeft + nz(vannaLive) : na
 
 // sizes are set for NQ; scale them for cheaper markets
 sc      = isES or isGC ? math.min(1.0, close / 26000.0) : 1.0
@@ -131,13 +194,28 @@ else
     sHi := math.max(sHi, high)
     sLo := math.min(sLo, low)
 emUsed = na(emNQ) or emNQ <= 0 ? na : math.max(sHi - emMid, emMid - sLo) / emNQ * 100
+// NY usage: measured from the 9:30 open, so the overnight move doesn't eat the day's box
+inRth = not na(time(timeframe.period, "0930-1600", "America/New_York"))
+var float rOpen = na
+var float rHi = na
+var float rLo = na
+if inRth and not inRth[1]
+    rOpen := open
+    rHi := high
+    rLo := low
+else if inRth
+    rHi := math.max(rHi, high)
+    rLo := math.min(rLo, low)
+nyUsed = na(emNQ) or emNQ <= 0 or na(rOpen) or not inRth ? na : math.max(rHi - rOpen, rOpen - rLo) / emNQ * 100
 
 // ═════════════ TIME ═════════════
 var int dayStart = na
 newDay = ta.change(time("D")) != 0
 if newDay
     dayStart := time
-leftT    = nz(dayStart, time)
+dayT     = nz(dayStart, time)
+// zones start at the candle the current levels were made on (e.g. 9:12), not at the session start
+leftT    = useAuto and LEVELS_TS > dayT and LEVELS_TS <= time ? LEVELS_TS : dayT
 rightT   = time + padBars * timeframe.in_seconds() * 1000
 barMs    = timeframe.in_seconds() * 1000
 
@@ -225,7 +303,16 @@ if barstate.islast
 
     // expected move (drawn first, widest box)
     if showEM and not na(emNQ)
-        bxs.push(box.new(leftT, emMid + emNQ, rightT, emMid - emNQ, xloc=xloc.bar_time, border_color=color.new(emCol, 25), border_width=1, border_style=line.style_dashed, bgcolor=color.new(emCol, 97), text="EXPECTED MOVE ±" + str.tostring(emNQ, "#") + " (1σ)  " + str.tostring(emMid + emNQ, "#,###") + " / " + str.tostring(emMid - emNQ, "#,###"), text_color=color.new(emCol, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top, text_font_family=font.family_monospace))
+        bxs.push(box.new(dayT, emMid + emNQ, rightT, emMid - emNQ, xloc=xloc.bar_time, border_color=color.new(emCol, 25), border_width=1, border_style=line.style_dashed, bgcolor=color.new(emCol, 97), text="EXPECTED MOVE ±" + str.tostring(emNQ, "#") + " (1σ)  " + str.tostring(emMid + emNQ, "#,###") + " / " + str.tostring(emMid - emNQ, "#,###"), text_color=color.new(emCol, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top, text_font_family=font.family_monospace))
+    // ghosts: where the previous levels were, up to the candle the new ones arrived
+    if showGhost and leftT > dayT
+        for [gi, gv] in array.from(prevCW, prevPW, prevFlip)
+            if gv > 0
+                float gp = conv(gv)
+                color gc = gi == 0 ? posCol : gi == 1 ? negCol : flipCol
+                string gn = gi == 0 ? "CALL WALL" : gi == 1 ? "PUT WALL" : "FLIP"
+                lns.push(line.new(dayT, gp, leftT, gp, xloc=xloc.bar_time, color=color.new(gc, 55), width=1, style=line.style_dotted))
+                lbs.push(label.new(dayT, gp, "was " + gn + " " + str.tostring(gp, "#,###"), xloc=xloc.bar_time, style=label.style_label_left, color=color(na), textcolor=color.new(gc, 45), size=size.tiny, text_font_family=font.family_monospace))
     // battle zones (drawn first so level zones sit on top)
     if showBat and not na(flipPx)
         bxs.push(box.new(leftT, flipPx + batWs, rightT, flipPx - batWs, xloc=xloc.bar_time, border_color=color.new(batCol, 15), border_width=2, border_style=line.style_dashed, bgcolor=color.new(batCol, 93), text="⚔ BATTLE ZONE  " + str.tostring(flipPx - batWs, "#,###") + " – " + str.tostring(flipPx + batWs, "#,###"), text_color=color.new(batCol, 10), text_size=size.small, text_halign=text.align_left, text_valign=text.align_top, text_font_family=font.family_monospace))
@@ -349,7 +436,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 10, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 11, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -370,7 +457,8 @@ if showTbl and barstate.islast
     cellL(4, "Basis")
     cellR(4, (math.abs(useRat - 1) > 0.5 and convMode != "Same as chart" and convMode != "Manual offset (pts)" ? "×" + str.tostring(useRat, "#.####") : (basisPts >= 0 ? "+" : "") + str.tostring(basisPts, "#.#") + " pts") + (na(lockRat) ? " (live)" : " · locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York")), color.new(color.white, 10))
     cellL(6, "Exp move")
-    cellR(6, na(emNQ) ? "—" : "±" + str.tostring(emNQ, "#") + " pts · used " + str.tostring(emUsed, "#") + "%", na(emUsed) ? emCol : emUsed >= 100 ? negCol : emUsed >= 75 ? batCol : emCol)
+    float emKey = nz(nyUsed, emUsed)
+    cellR(6, na(emNQ) ? "—" : "±" + str.tostring(emNQ, "#") + " · ON " + str.tostring(emUsed, "#") + "%" + (na(nyUsed) ? "" : " · NY " + str.tostring(nyUsed, "#") + "%"), na(emKey) ? emCol : emKey >= 100 ? negCol : emKey >= 75 ? batCol : emCol)
     string fs = ""
     for [i, s] in fK
         fs += (i > 0 ? " · " : "") + "F" + str.tostring(i + 1) + " " + str.tostring(conv(s), "#,###")
@@ -378,7 +466,16 @@ if showTbl and barstate.islast
     cellR(7, fs == "" ? "—" : fs, focCol)
     cellL(5, "Levels")
     cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
-    if showFlow and not na(charmM) and (charmM != 0 or vannaM != 0)
+    if showFlow and gridOK and inGrid
+        cellL(8, "Charm")
+        cellR(8, na(charmNow) ? "expired" : (charmNow >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(charmNow) + "/day now" + (na(charmLeft) ? "" : " · " + fmtUsd(charmLeft) + " to close") + (isZ and cMagnet > 0 ? " · magnet " + str.tostring(conv(cMagnet), "#,###") : ""), na(charmNow) or charmNow >= 0 ? posCol : negCol)
+        cellL(9, "Vanna")
+        cellR(9, na(ivChg) ? "IV↓ → " + (vannaPer >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(vannaPer) + "/pt" : volName + " " + str.tostring(volNow, "#.0") + " (" + (ivChg >= 0 ? "+" : "") + str.tostring(ivChg, "#.0") + ") → " + (vannaLive >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(vannaLive), nz(vannaLive, vannaPer) >= 0 ? posCol : negCol)
+        cellL(10, "Dealers")
+        tbl.cell(1, 10, na(dealerNet) ? "—" : (dealerNet >= 0 ? "▲ BUY " : "▼ SELL ") + fmtUsd(dealerNet) + " rest of day", text_color=color.white, text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_right, bgcolor=na(dealerNet) ? color(na) : color.new(dealerNet >= 0 ? posCol : negCol, 55))
+    else if showFlow and not na(charmM) and (charmM != 0 or vannaM != 0)
+        tbl.cell(0, 10, "")
+        tbl.cell(1, 10, "")
         cellL(8, "Charm")
         cellR(8, (charmM >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(charmM) + "/day" + (isZ and cMagnet > 0 ? " · magnet " + str.tostring(conv(cMagnet), "#,###") : ""), charmM >= 0 ? posCol : negCol)
         cellL(9, "Vanna")
@@ -388,3 +485,5 @@ if showTbl and barstate.islast
         tbl.cell(1, 8, "")
         tbl.cell(0, 9, "")
         tbl.cell(1, 9, "")
+        tbl.cell(0, 10, "")
+        tbl.cell(1, 10, "")
