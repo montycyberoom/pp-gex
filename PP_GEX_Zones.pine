@@ -246,6 +246,7 @@ gLo       = useAuto ? pf(NQ_A_GLO, NQ_Z_GLO, NQ_S_GLO, ES_A_GLO, ES_Z_GLO, ES_S_
 gHi       = useAuto ? pf(NQ_A_GHI, NQ_Z_GHI, NQ_S_GHI, ES_A_GHI, ES_Z_GHI, ES_S_GHI, GC_A_GHI, GC_Z_GHI, GC_S_GHI) : 0.0
 gSpan     = useAuto ? pf(NQ_A_GSPAN, NQ_Z_GSPAN, NQ_S_GSPAN, ES_A_GSPAN, ES_Z_GSPAN, ES_S_GSPAN, GC_A_GSPAN, GC_Z_GSPAN, GC_S_GSPAN) : 0.0
 cGridTxt  = useAuto ? ps(NQ_A_CGRID, NQ_Z_CGRID, NQ_S_CGRID, ES_A_CGRID, ES_Z_CGRID, ES_S_CGRID, GC_A_CGRID, GC_Z_CGRID, GC_S_CGRID) : ""
+hGridTxt  = useAuto ? ps(NQ_A_HGRID, NQ_Z_HGRID, NQ_S_HGRID, ES_A_HGRID, ES_Z_HGRID, ES_S_HGRID, GC_A_HGRID, GC_Z_HGRID, GC_S_HGRID) : ""
 vGridTxt  = useAuto ? ps(NQ_A_VGRID, NQ_Z_VGRID, NQ_S_VGRID, ES_A_VGRID, ES_Z_VGRID, ES_S_VGRID, GC_A_VGRID, GC_Z_VGRID, GC_S_VGRID) : ""
 ivRef     = isES ? ES_IVREF : isGC ? GC_IVREF : NQ_IVREF
 gridTs    = isES ? ES_GRID_TS : isGC ? GC_GRID_TS : NQ_GRID_TS
@@ -292,6 +293,10 @@ tblPos    = input.string("Top right", "Dashboard position", options=["Top right"
 tblSizeIn = input.string("Small", "Dashboard size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=grpSty, tooltip="Text size of the dashboard table. The table grows and shrinks with it.")
 showFlow  = input.bool(true, "Charm & vanna rows", group=grpSty, tooltip="Live: recalculated at the current price, clock and IV (VXN / VIX / GVZ) on every bar. Options positions themselves update with each bot run.\nCharm = dealer buying/selling from time decay alone (strongest 2–4 PM and into expiry).\nVanna = dealer buying/selling if implied volatility drops 1 point (e.g. after CPI/FOMC).\nA tailwind filter, not an entry signal.")
 showGhost = input.bool(true, "Previous levels (ghosts)", group=grpSty, tooltip="When the levels update during the day, the old call wall, put wall and flip stay on the chart, faded and dotted, up to the candle where they changed.")
+showMap   = input.bool(true, "Dealer hedge map", group=grpSty, tooltip="What dealers are forced to do if price moves there: ▼ SELL / ▲ BUY, in dollars of futures and stock.\nRising price + dealers SELL, or falling price + dealers BUY = they push price back (fade).\nRising + BUY, or falling + SELL = they chase the move (⚠ acceleration).")
+mapCol    = input.color(#FF2D2D, "Dealer tag color", group=grpSty)
+mapLock   = input.string("Locked", "Dealer tags", options=["Locked", "Moving"], group=grpSty, tooltip="Locked = tags sit on fixed round prices (every step) and stay put; the dollar amounts still update live.\nMoving = tags stay 1 and 2 steps away from the current price.")
+mapStep   = input.float(100.0, "Hedge map step (NQ pts)", minval=5, group=grpSty)
 showMag   = input.bool(true, "Charm magnet line", group=grpSty, tooltip="0DTE mode only. The biggest positive-gamma (⊕) 0DTE strike within one expected move of price: the pin. Charm hedging tends to pull price toward it into the close. Hidden when there is no ⊕ strike nearby.")
 tSz       = tblSizeIn == "Tiny" ? size.tiny : tblSizeIn == "Normal" ? size.normal : tblSizeIn == "Large" ? size.large : tblSizeIn == "Huge" ? size.huge : size.small
 
@@ -341,6 +346,19 @@ toNums(string txt) =>
     a
 var float[] cGrid = toNums(cGridTxt)
 var float[] vGrid = toNums(vGridTxt)
+var float[] hGrid = toNums(hGridTxt)
+// hedge $M at fractional grid column x
+hAt(float x) =>
+    int i0 = math.max(0, math.min(GN - 2, math.floor(x)))
+    float f = math.max(0.0, math.min(1.0, x - i0))
+    hGrid.get(i0) * (1 - f) + hGrid.get(i0 + 1) * f
+// chart price of hedge tag k (k = -2, -1, 1, 2)
+tagPx(int k, float stp) =>
+    float up1 = math.ceil(close / stp) * stp
+    up1 := up1 <= close ? up1 + stp : up1
+    float dn1 = math.floor(close / stp) * stp
+    dn1 := dn1 >= close ? dn1 - stp : dn1
+    mapLock == "Locked" ? (k > 0 ? up1 + (k - 1) * stp : dn1 + (k + 1) * stp) : close + k * stp
 gridOK = cGrid.size() == GN * GH and vGrid.size() == GN and gHi > gLo
 volNow = request.security(volSym, timeframe.period, close, ignore_invalid_symbol=true)
 // charm $M/day at grid column x (0..GN-1, fractional) and time slice row y (0..GH-1, fractional)
@@ -530,6 +548,24 @@ if barstate.islast
         lns.push(line.new(leftT, mp, rightT, mp, xloc=xloc.bar_time, color=color.new(#E879F9, 20), width=1, style=line.style_dashed))
         lbs.push(label.new(time + lblOff * barMs, mp, "⏳ CHARM MAGNET  " + str.tostring(mp, "#,###"), xloc=xloc.bar_time, style=label.style_label_right, color=color.new(#05070d, 8), textcolor=#E879F9, size=size.tiny, text_font_family=font.family_monospace))
 
+    // dealer hedge map: what dealers must do if price moves +/- 1 and 2 steps from here
+    if showMap and gridOK and inGrid and hGrid.size() == GN
+        float stp = mapStep * sc
+        float hNow = hAt(gx)
+        for k in array.from(-2, -1, 1, 2)
+            float tgt = tagPx(k, stp)
+            float gxT = (unconv(tgt) - gLo) / (gHi - gLo) * (GN - 1)
+            if gxT >= 0 and gxT <= GN - 1
+                float fl = hAt(gxT) - hNow
+                bool chase = (k > 0 and fl > 0) or (k < 0 and fl < 0)
+                color mc = mapCol
+                string mt = (mapLock == "Locked" ? "" : (k > 0 ? "+" : "") + str.tostring(k * stp, "#") + "  ") + (fl >= 0 ? "▲ dealers BUY " : "▼ dealers SELL ") + fmtUsd(fl) + (chase ? "  ⚠ chase" : "  fade")
+                float th = keyHs * 0.8
+                if showGlow
+                    bxs.push(box.new(time, tgt + th * 1.4, time + (lblOff + 6) * barMs, tgt - th * 1.4, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(mc, 92)))
+                bxs.push(box.new(time, tgt + th / 2, time + (lblOff + 6) * barMs, tgt - th / 2, xloc=xloc.bar_time, border_color=color.new(mc, 20), border_width=1, bgcolor=color.new(mc, 75)))
+                lbs.push(label.new(time + (lblOff + 6) * barMs, tgt, "⚑ " + mt + "  " + str.tostring(tgt, "#,###.##"), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 8), textcolor=mc, size=size.small, text_font_family=font.family_monospace))
+
     float maxAbs = 0.0
     for g in eg
         maxAbs := math.max(maxAbs, math.abs(g))
@@ -639,7 +675,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 11, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 14, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -667,6 +703,43 @@ if showTbl and barstate.islast
         fs += (i > 0 ? " · " : "") + "F" + str.tostring(i + 1) + " " + str.tostring(conv(s), "#,###")
     cellL(7, "Focus")
     cellR(7, fs == "" ? "—" : fs, focCol)
+    // which expiration mode suits today
+    float zDom = isES ? ES_ZDOM : isGC ? GC_ZDOM : NQ_ZDOM
+    int opx = isES ? ES_OPEX : isGC ? GC_OPEX : NQ_OPEX
+    string[] zp = str.split(zExp, "-")
+    float dExp = zp.size() == 3 ? (timestamp("America/New_York", int(str.tonumber(zp.get(0))), int(str.tonumber(zp.get(1))), int(str.tonumber(zp.get(2))), 16, 0) - time) / 86400000.0 : na
+    int nyMin = hour(time, "America/New_York") * 60 + minute(time, "America/New_York")
+    string hint = na(dExp) ? "—" : opx > 0 and dExp < 1 and nyMin < 11 * 60 ? "ALL · " + (opx == 2 ? "quarterly" : "monthly") + " expiration: expect sweeps, big strikes pin early" : opx > 0 and dExp < 1 ? "0DTE · after expiration: big strikes released" : dExp > 1.5 ? "ALL · next expiry " + zExp : zDom >= 0.35 ? "0DTE · today's expiry drives price" : "ALL · bigger expiries dominate (0DTE for entries)"
+    // dealer hedge map in the table too (the chart tags can sit behind the table)
+    if showMap and gridOK and inGrid and hGrid.size() == GN
+        float stp2 = mapStep * sc
+        float h0 = hAt(gx)
+        string upS = ""
+        string dnS = ""
+        for k in array.from(1, 2)
+            float pU = tagPx(k, stp2)
+            float pD = tagPx(-k, stp2)
+            float gU = (unconv(pU) - gLo) / (gHi - gLo) * (GN - 1)
+            float gD = (unconv(pD) - gLo) / (gHi - gLo) * (GN - 1)
+            if gU >= 0 and gU <= GN - 1
+                float fu = hAt(gU) - h0
+                upS += (k > 1 ? "  " : "") + str.tostring(pU, "#,###") + (fu >= 0 ? " ▲" : " ▼") + fmtUsd(fu) + (fu > 0 ? " ⚠" : "")
+            if gD >= 0 and gD <= GN - 1
+                float fd = hAt(gD) - h0
+                dnS += (k > 1 ? "  " : "") + str.tostring(pD, "#,###") + (fd >= 0 ? " ▲" : " ▼") + fmtUsd(fd) + (fd < 0 ? " ⚠" : "")
+        float fu1 = hAt((unconv(tagPx(1, stp2)) - gLo) / (gHi - gLo) * (GN - 1)) - h0
+        float fd1 = hAt((unconv(tagPx(-1, stp2)) - gLo) / (gHi - gLo) * (GN - 1)) - h0
+        cellL(12, "If up")
+        cellR(12, (upS == "" ? "—" : upS) + (fu1 <= 0 ? "  · fade" : "  · ⚠ chase"), fu1 <= 0 ? posCol : negCol)
+        cellL(13, "If down")
+        cellR(13, (dnS == "" ? "—" : dnS) + (fd1 >= 0 ? "  · fade" : "  · ⚠ chase"), fd1 >= 0 ? posCol : negCol)
+    else
+        tbl.cell(0, 12, "")
+        tbl.cell(1, 12, "")
+        tbl.cell(0, 13, "")
+        tbl.cell(1, 13, "")
+    cellL(11, "Use")
+    cellR(11, hint, str.startswith(hint, "0DTE") ? (isZ ? color.white : batCol) : (not isZ and not isS ? color.white : batCol))
     cellL(5, "Levels")
     cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
     if showFlow and gridOK and inGrid
