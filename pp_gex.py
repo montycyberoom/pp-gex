@@ -611,6 +611,7 @@ def main():
             if key in out["assets"]:
                 tgt = out["assets"][key]
                 tgt["iv_ref"], tgt["grid_ms"] = A.get("iv_ref", 0), A.get("grid_ms", 0)
+                tgt["zdom"] = A.get("zdom", 0)
                 for m in ("all", "zero_dte", "swing"):
                     if m in A and "flow_grid" in A[m] and m in tgt:
                         tgt[m] = dict(tgt[m])
