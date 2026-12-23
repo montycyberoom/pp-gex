@@ -225,14 +225,15 @@ def fetch_chains(tk):
         chain = tk.option_chain(exp)
         rows = []
         for kind, part in (("call", chain.calls), ("put", chain.puts)):
-            p = part[["strike", "openInterest", "impliedVolatility"]].copy()
-            p.columns = ["strike", "oi", "iv"]
+            p = part.reindex(columns=["strike", "openInterest", "impliedVolatility", "volume"]).copy()
+            p.columns = ["strike", "oi", "iv", "vol"]
             p["type"] = kind
             p["T"] = days / 365
             rows.append(p)
         df = pd.concat(rows, ignore_index=True)
         df["oi"] = pd.to_numeric(df["oi"], errors="coerce").fillna(0).astype(float)
         df["iv"] = pd.to_numeric(df["iv"], errors="coerce").fillna(0).astype(float)
+        df["vol"] = pd.to_numeric(df["vol"], errors="coerce").fillna(0).astype(float)
         # Cap open-interest outliers (bad Yahoo prints) at 25x this chain's 98th percentile.
         for kind in ("call", "put"):
             m = df["type"] == kind

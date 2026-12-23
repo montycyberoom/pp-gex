@@ -1,0 +1,34 @@
+name: Flow log (experiment, log only)
+
+on:
+  schedule:
+    - cron: "50 15 * * 1-5"   # 10:50 AM ET
+    - cron: "20 19 * * 1-5"   # 2:20 PM ET
+    - cron: "10 21 * * 1-5"   # 4:10 PM ET (full-day volume)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gex-writes
+  cancel-in-progress: false
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install yfinance pandas numpy
+      - run: python flow_log.py
+      - name: Save log
+        run: |
+          git config user.name "pp-gex-bot"
+          git config user.email "pp-gex-bot@users.noreply.github.com"
+          git add flow_log.jsonl
+          git diff --cached --quiet || git commit -m "flow log $(TZ=America/New_York date '+%Y-%m-%d %H:%M ET')"
+          git pull --rebase -q || true
+          git push
