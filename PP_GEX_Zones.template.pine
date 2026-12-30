@@ -106,6 +106,18 @@ showExt   = input.bool(true, "Extenders beyond the walls", group=grpFx, tooltip=
 showEM    = input.bool(true, "Expected move (±1σ day)", group=grpFx, tooltip="One-day 1σ range from ATM implied volatility, centred on the previous 4 PM close. About 68% of days stay inside it.")
 emCol     = input.color(#A78BFA, "Expected move color", group=grpFx)
 
+// ═════════════ ⑤ OTE FIBONACCI ═════════════
+grpOte    = "⑤ OTE Fibonacci"
+showOte   = input.bool(true, "OTE Fibonacci zone", group=grpOte, tooltip="Optimal Trade Entry: the 62%–79% retracement (sweet spot 70.5%) of the latest swing leg. After an up-leg it is a BUY zone, after a down-leg a SELL zone. When a GEX level (wall, flip, focus, expected-move edge, magnet) sits inside the zone, the dashboard shows it as confluence.")
+oteLen    = input.int(10, "Swing length (bars)", minval=2, group=grpOte, tooltip="Bars on each side that confirm a swing high/low. Bigger = fewer, larger legs (try 15–20 on 1m, 5–8 on 5m).")
+oteMin    = input.float(60.0, "Min leg size (NQ pts)", minval=5, group=grpOte, tooltip="Legs smaller than this are ignored, so chop does not create zones.")
+oteLoR    = input.float(0.62, "Zone start (retracement)", minval=0.3, maxval=0.9, step=0.01, group=grpOte)
+oteHiR    = input.float(0.79, "Zone end (retracement)", minval=0.4, maxval=0.95, step=0.01, group=grpOte)
+oteTol    = input.float(15.0, "GEX confluence distance (NQ pts)", minval=0, group=grpOte, tooltip="A GEX level counts as confluence if it is inside the zone or within this many points of it.")
+oteTgt    = input.bool(true, "Show targets (−27% / −62%)", group=grpOte, tooltip="Extensions beyond the leg end: where price often goes after the pullback holds.")
+oteBuyCol = input.color(#22D3A0, "OTE buy color", group=grpOte)
+oteSellCol = input.color(#F472B6, "OTE sell color", group=grpOte)
+
 // ═════════════ LOCKED CONVERSION (measured on 1-minute bars) ═════════════
 ratioCalc() =>
     float s  = request.security(srcTicker, timeframe.period, close)
@@ -308,6 +320,56 @@ if str.length(focusTxt) > 0
 flipPx = zeroGamma > 0 ? conv(zeroGamma) : na
 aboveFlip = not na(flipPx) and close > flipPx
 
+// ═════════════ OTE SWING TRACKING ═════════════
+oteHH  = ta.highest(high, oteLen + 1)
+oteHHb = ta.highestbars(high, oteLen + 1)
+oteLL  = ta.lowest(low, oteLen + 1)
+oteLLb = ta.lowestbars(low, oteLen + 1)
+oteP_H = ta.pivothigh(high, oteLen, oteLen)
+oteP_L = ta.pivotlow(low, oteLen, oteLen)
+var float oPH  = na
+var float oPL  = na
+var int   oPHt = na
+var int   oPLt = na
+var float oRH  = na
+var float oRL  = na
+var int   oRHt = na
+var int   oRLt = na
+if not na(oteP_L)
+    oPL  := oteP_L
+    oPLt := time[oteLen]
+    oRH  := oteHH
+    oRHt := time[-oteHHb]
+if not na(oteP_H)
+    oPH  := oteP_H
+    oPHt := time[oteLen]
+    oRL  := oteLL
+    oRLt := time[-oteLLb]
+if not na(oRH) and high > oRH
+    oRH  := high
+    oRHt := time
+if not na(oRL) and low < oRL
+    oRL  := low
+    oRLt := time
+// leg = the move since the last confirmed swing; the newest extreme decides up-leg vs down-leg
+oBullOK = not na(oPL) and not na(oRH) and oRH - oPL >= oteMin * sc and close > oPL
+oBearOK = not na(oPH) and not na(oRL) and oPH - oRL >= oteMin * sc and close < oPH
+oBull   = oBullOK and (not oBearOK or oRHt >= oRLt)
+oBear   = oBearOK and not oBull
+oteDir  = not showOte ? 0 : oBull ? 1 : oBear ? -1 : 0
+oteS    = oteDir == 1 ? oPL : oteDir == -1 ? oPH : na
+oteE    = oteDir == 1 ? oRH : oteDir == -1 ? oRL : na
+oteSt   = oteDir == 1 ? oPLt : oteDir == -1 ? oPHt : na
+oteEt   = oteDir == 1 ? oRHt : oteDir == -1 ? oRLt : na
+oteRng  = oteDir == 0 ? na : math.abs(oteE - oteS)
+oteZ1   = oteDir == 0 ? na : oteE - oteDir * oteLoR * oteRng
+oteZ2   = oteDir == 0 ? na : oteE - oteDir * oteHiR * oteRng
+oteMid  = oteDir == 0 ? na : oteE - oteDir * 0.705 * oteRng
+oteInZone = oteDir != 0 and close >= math.min(oteZ1, oteZ2) and close <= math.max(oteZ1, oteZ2)
+alertcondition(oteInZone and not oteInZone[1], "Price entered OTE zone", "PP GEX: price entered the OTE zone")
+string oteTxt = ""
+color  oteCol = color.gray
+
 // ═════════════ DRAW ZONES ═════════════
 if barstate.islast
     for b in bxs
@@ -471,6 +533,38 @@ if barstate.islast
         if fTag != ""
             bxs.push(box.new(leftT, p + zh / 2 + 3 * sc, rightT, p - zh / 2 - 3 * sc, xloc=xloc.bar_time, border_color=color.new(focCol, 0), border_width=2, bgcolor=na))
 
+    // ── OTE Fibonacci: 62–79% retracement of the latest leg, with GEX confluence ──
+    if oteDir != 0
+        color oc = oteDir > 0 ? oteBuyCol : oteSellCol
+        float zT = math.max(oteZ1, oteZ2)
+        float zB = math.min(oteZ1, oteZ2)
+        string cf = ""
+        for [i, p] in kp
+            if p >= zB - oteTol * sc and p <= zT + oteTol * sc
+                cf += (cf == "" ? "" : " + ") + (kf.get(i) != "" ? kf.get(i) + " " : "") + kn.get(i) + " " + str.tostring(p, "#,###")
+        if showEM and not na(emNQ)
+            for e in array.from(emMid + emNQ, emMid - emNQ)
+                if e >= zB - oteTol * sc and e <= zT + oteTol * sc
+                    cf += (cf == "" ? "" : " + ") + "EM edge " + str.tostring(e, "#,###")
+        if isZ and cMagnet > 0
+            float mg = conv(cMagnet)
+            if mg >= zB - oteTol * sc and mg <= zT + oteTol * sc
+                cf += (cf == "" ? "" : " + ") + "magnet " + str.tostring(mg, "#,###")
+        bool hasCf = cf != ""
+        bxs.push(box.new(oteEt, zT, rightT, zB, xloc=xloc.bar_time, border_color=color.new(oc, hasCf ? 0 : 35), border_width=hasCf ? 2 : 1, bgcolor=color.new(oc, hasCf ? 72 : 84), text="OTE " + (oteDir > 0 ? "BUY " : "SELL ") + str.tostring(oteLoR * 100, "#") + "–" + str.tostring(oteHiR * 100, "#") + "%" + (hasCf ? "  ★ GEX" : ""), text_color=color.new(oc, 5), text_size=size.small, text_halign=text.align_left, text_valign=text.align_top, text_font_family=font.family_monospace))
+        lns.push(line.new(oteSt, oteS, oteEt, oteE, xloc=xloc.bar_time, color=color.new(oc, 15), width=2, style=line.style_dashed))
+        lns.push(line.new(oteEt, oteMid, rightT, oteMid, xloc=xloc.bar_time, color=color.new(oc, 10), width=1, style=line.style_dotted))
+        lbs.push(label.new(rightT, oteMid, "70.5%  " + str.tostring(oteMid, "#,###"), xloc=xloc.bar_time, style=label.style_label_right, color=color.new(#05070d, 8), textcolor=oc, size=size.tiny, text_font_family=font.family_monospace))
+        if oteTgt
+            for [k, r] in array.from(0.27, 0.62)
+                float tp = oteE + oteDir * r * oteRng
+                lns.push(line.new(oteEt, tp, rightT, tp, xloc=xloc.bar_time, color=color.new(oc, 45), width=1, style=line.style_dashed))
+                lbs.push(label.new(rightT, tp, "T" + str.tostring(k + 1) + " −" + str.tostring(r * 100, "#") + "%  " + str.tostring(tp, "#,###"), xloc=xloc.bar_time, style=label.style_label_right, color=color.new(#05070d, 8), textcolor=color.new(oc, 10), size=size.tiny, text_font_family=font.family_monospace))
+        string stat = oteDir > 0 ? (close > zT ? "wait · " + str.tostring(close - zT, "#") + " pts above" : close >= zB ? "IN ZONE" : close > oteS ? "past " + str.tostring(oteHiR * 100, "#") + "%" : "dead") : (close < zB ? "wait · " + str.tostring(zB - close, "#") + " pts below" : close <= zT ? "IN ZONE" : close < oteS ? "past " + str.tostring(oteHiR * 100, "#") + "%" : "dead")
+        string rg = na(flipPx) ? "" : (oteDir > 0) == aboveFlip ? " · with regime" : " · vs regime"
+        oteTxt := (oteDir > 0 ? "BUY " : "SELL ") + str.tostring(zB, "#,###") + "–" + str.tostring(zT, "#,###") + " · " + stat + (hasCf ? " · ★ " + cf : " · no GEX") + rg
+        oteCol := hasCf ? oc : color.new(oc, 25)
+
 // ═════════════ REGIME ═════════════
 distFlip = close - flipPx
 atFlip   = not na(flipPx) and math.abs(distFlip) <= (showBat ? batWs : keyHs / 2)
@@ -479,7 +573,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 14, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 15, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -546,6 +640,12 @@ if showTbl and barstate.islast
     cellR(11, hint, str.startswith(hint, "0DTE") ? (isZ ? color.white : batCol) : (not isZ and not isS ? color.white : batCol))
     cellL(5, "Levels")
     cellR(5, useAuto ? "auto · " + AUTO_STAMP : "manual", color.new(color.white, 10))
+    if showOte
+        cellL(14, "OTE")
+        cellR(14, oteTxt == "" ? "no leg ≥ " + str.tostring(oteMin * sc, "#") + " pts" : oteTxt, oteCol)
+    else
+        tbl.cell(0, 14, "")
+        tbl.cell(1, 14, "")
     if showFlow and gridOK and inGrid
         cellL(8, "Charm")
         cellR(8, na(charmNow) ? "expired" : (charmNow >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(charmNow) + "/day now" + (na(charmLeft) ? "" : " · " + fmtUsd(charmLeft) + " to close") + (isZ and cMagnet > 0 ? " · magnet " + str.tostring(conv(cMagnet), "#,###") : ""), na(charmNow) or charmNow >= 0 ? posCol : negCol)
