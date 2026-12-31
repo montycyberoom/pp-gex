@@ -349,6 +349,11 @@ rxShowRisk = input.bool(true, "Stop / target lines on the latest signal", group=
 rxStop    = input.float(15.0, "Minimum stop distance from level (NQ pts)", minval=1, group=grpRx, tooltip="The stop goes at least this far past the level, and also past the signal's wick (see next input) and past nearby round numbers, where other traders' stops cluster.")
 rxStopBuf = input.float(5.0, "Stop buffer past the wick (NQ pts)", minval=0, group=grpRx, tooltip="Extra room beyond the sweep/retest wick so a small poke past it doesn't take you out. Stops also skip past round 50s (27,800, 27,850...), the most obvious stop clusters.")
 rxTgt     = input.float(20.0, "Target from level (NQ pts)", minval=1, group=grpRx)
+grpSs     = "⑧ Sessions (ET)"
+showSess  = input.bool(true, "Asia / London high-low lines", group=grpSs, tooltip="Asia = 6 PM–3 AM ET, London = 3–9:30 AM ET, New York = 9:30 AM–4 PM ET. Each session's high and low is drawn once it ends and stays for the New York session, and the retest/sweep arrows watch it. Dec 18–30 test: overnight highs and lows held up better than random prices in New York hours (small sample).")
+dimOut    = input.bool(true, "Dim GEX levels outside New York", group=grpSs, tooltip="Dec 18–30 test: GEX levels did no better than random prices in Asia and London. They stay on the chart for context but are faded, and the dashboard says they are not in play.")
+asiaCol   = input.color(#FBBF24, "Asia high / low", group=grpSs)
+lonCol    = input.color(#38BDF8, "London high / low", group=grpSs)
 fadeLine  = input.bool(true, "Thin line on every faded zone", group=grpFx, tooltip="A 1-pixel line at the exact price of each smaller strike. Darker line = bigger strike. Colored by role: green = support (under price), red = resistance (over price).")
 fadeLbl   = input.string("Strength % + price", "Faded zone label", options=["Strength % + price", "Full (gamma $ + price)"], group=grpFx, tooltip="Strength % = size of the strike vs the biggest strike of the day (100% = biggest). Keeps the chart clean. Full shows the gamma dollars.")
 show15    = input.bool(true, "1.5σ lines (expected move)", group=grpFx, tooltip="Dotted lines at 1.5× the expected move. Price used more than the ±1σ box on 5 of 8 days (Dec 18–30), so this shows where the stretched days tend to go.")
@@ -485,6 +490,37 @@ leftT    = useAuto and LEVELS_TS > dayT and LEVELS_TS <= time ? LEVELS_TS : dayT
 rightT   = time + padBars * timeframe.in_seconds() * 1000
 barMs    = timeframe.in_seconds() * 1000
 
+// ═════════════ ⑧ SESSIONS (ET): 0 close · 1 Asia · 2 London · 3 New York ═════════════
+int sMin = hour(time, "America/New_York") * 60 + minute(time, "America/New_York")
+int sessId = sMin >= 570 and sMin < 960 ? 3 : sMin >= 180 and sMin < 570 ? 2 : sMin >= 960 and sMin < 1080 ? 0 : 1
+var float sCH = na
+var float sCL = na
+var int sCT = na
+var float aHi = na
+var float aLo = na
+var int aT0 = na
+var float lHi = na
+var float lLo = na
+var int lT0 = na
+if na(sessId[1]) or sessId != sessId[1]
+    if sessId[1] == 1
+        aHi := sCH
+        aLo := sCL
+        aT0 := sCT
+    if sessId[1] == 2
+        lHi := sCH
+        lLo := sCL
+        lT0 := sCT
+    sCH := high
+    sCL := low
+    sCT := time
+else
+    sCH := math.max(sCH, high)
+    sCL := math.min(sCL, low)
+bool ovAsia = not na(aHi) and (sessId == 2 or sessId == 3 or sessId == 0)
+bool ovLon = not na(lHi) and (sessId == 3 or sessId == 0)
+int dimAdd = dimOut and sessId != 3 ? 45 : 0
+
 // ═════════════ HELPERS ═════════════
 fmtG(float g) =>
     string sym = showSign ? (g >= 0 ? "⊕ " : "⊖ ") : ""
@@ -498,28 +534,28 @@ var line[]  lns = array.new<line>()
 var label[] lbs = array.new<label>()
 
 drawZone(float px, float h, color col, string txt, float rel, bool mid, bool top, float ndxShare) =>
-    int fillT = math.round(86 - 46 * rel)
+    int fillT = math.min(100, math.round(86 - 46 * rel) + dimAdd)
     int bw    = top ? 3 : 1 + math.round(2 * rel)
     if showGlow
         float gh = h * (1.0 + 0.7 * glowAmt * (0.4 + rel))
-        bxs.push(box.new(leftT, px + gh / 2, rightT, px - gh / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, math.round(95 - 6 * rel))))
+        bxs.push(box.new(leftT, px + gh / 2, rightT, px - gh / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, math.min(100, math.round(95 - 6 * rel) + dimAdd))))
         if top
             float gh2 = gh * 1.8
-            bxs.push(box.new(leftT, px + gh2 / 2, rightT, px - gh2 / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, 96)))
-    bxs.push(box.new(leftT, px + h / 2, rightT, px - h / 2, xloc=xloc.bar_time, border_color=color.new(col, top ? 0 : math.round(40 - 35 * rel)), border_width=bw, bgcolor=color.new(col, fillT)))
+            bxs.push(box.new(leftT, px + gh2 / 2, rightT, px - gh2 / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, math.min(100, 96 + dimAdd))))
+    bxs.push(box.new(leftT, px + h / 2, rightT, px - h / 2, xloc=xloc.bar_time, border_color=color.new(col, math.min(100, (top ? 0 : math.round(40 - 35 * rel)) + dimAdd)), border_width=bw, bgcolor=color.new(col, fillT)))
     // source bars: NDX part solid, QQQ part light, length = strength
     if showSrc and not na(ndxShare)
         int total = math.max(1, math.round(srcBarLen * rel))
         int nLen  = math.round(total * math.max(0.0, math.min(1.0, ndxShare)))
         int bh0   = rightT
         if nLen > 0
-            bxs.push(box.new(bh0, px + h / 2, bh0 + nLen * barMs, px - h / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, 15)))
+            bxs.push(box.new(bh0, px + h / 2, bh0 + nLen * barMs, px - h / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(col, math.min(100, 15 + dimAdd))))
         if total - nLen > 0
-            bxs.push(box.new(bh0 + nLen * barMs, px + h / 2, bh0 + total * barMs, px - h / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(qqqCol, 25)))
+            bxs.push(box.new(bh0 + nLen * barMs, px + h / 2, bh0 + total * barMs, px - h / 2, xloc=xloc.bar_time, border_color=na, bgcolor=color.new(qqqCol, math.min(100, 25 + dimAdd))))
     int lx = showSrc ? rightT + (srcBarLen + lblOff) * barMs : time + lblOff * barMs
-    lbs.push(label.new(lx, px, (top ? "★ " : "") + txt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 8), textcolor=col, size=top ? size.normal : size.small, text_font_family=font.family_monospace))
+    lbs.push(label.new(lx, px, (top ? "★ " : "") + txt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(#05070d, 8), textcolor=color.new(col, dimAdd), size=top ? size.normal : size.small, text_font_family=font.family_monospace))
     if mid
-        lns.push(line.new(leftT, px, rightT, px, xloc=xloc.bar_time, color=color.new(col, 10), width=1, style=line.style_dotted))
+        lns.push(line.new(leftT, px, rightT, px, xloc=xloc.bar_time, color=color.new(col, math.min(100, 10 + dimAdd)), width=1, style=line.style_dotted))
 
 // ═════════════ PARSE LEVELS ═════════════
 parseStrikes(string txt) =>
@@ -644,8 +680,8 @@ if na(rxIdx)
         rxAb.push(math.abs(g))
     rxIdx := rxAb.sort_indices(order.descending)
     rxMaxG := rxAb.size() > 0 ? rxAb.max() : 0.0
-var int[] rxDir = array.new_int(20, 0)
-var int[] rxBar = array.new_int(20, 0)
+var int[] rxDir = array.new_int(24, 0)
+var int[] rxBar = array.new_int(24, 0)
 var string rxLast = ""
 var int rxLastBar = na
 var float rxLastPx = na
@@ -685,6 +721,14 @@ if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth
     rxN.push("EM top")
     rxP.push(not na(emNQ) ? emMid - emNQ : na)
     rxN.push("EM bottom")
+    rxP.push(ovAsia ? aHi : na)
+    rxN.push("Asia H")
+    rxP.push(ovAsia ? aLo : na)
+    rxN.push("Asia L")
+    rxP.push(ovLon ? lHi : na)
+    rxN.push("London H")
+    rxP.push(ovLon ? lLo : na)
+    rxN.push("London L")
     for t = 0 to rxTop - 1
         if rxTop > 0 and t < rxIdx.size()
             int rxI = rxIdx.get(t)
@@ -693,7 +737,7 @@ if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth
                 rxN.push("Strike")
     float tch = rxTouch * sc
     float bf = rxBuf * sc
-    for k = 0 to math.min(rxP.size(), 20) - 1
+    for k = 0 to math.min(rxP.size(), 24) - 1
         float p = rxP.get(k)
         if not na(p)
             int d0 = rxDir.get(k)
@@ -796,6 +840,15 @@ if barstate.islast
         for e15 in array.from(emMid + 1.5 * emNQ, emMid - 1.5 * emNQ)
             lns.push(line.new(dayT, e15, rightT, e15, xloc=xloc.bar_time, color=color.new(emCol, 45), width=1, style=line.style_dotted))
             lbs.push(label.new(rightT, e15, "1.5σ " + str.tostring(e15, "#,###"), xloc=xloc.bar_time, style=label.style_none, textcolor=color.new(emCol, 30), size=size.tiny, textalign=text.align_right))
+    if showSess
+        if ovAsia
+            for [i2, v2] in array.from(aHi, aLo)
+                lns.push(line.new(aT0, v2, rightT, v2, xloc=xloc.bar_time, color=color.new(asiaCol, 25), width=1, style=line.style_dashed))
+                lbs.push(label.new(rightT, v2, "Asia " + (i2 == 0 ? "H " : "L ") + str.tostring(v2, "#,###"), xloc=xloc.bar_time, style=label.style_none, textcolor=color.new(asiaCol, 10), size=size.tiny, textalign=text.align_right))
+        if ovLon
+            for [i2, v2] in array.from(lHi, lLo)
+                lns.push(line.new(lT0, v2, rightT, v2, xloc=xloc.bar_time, color=color.new(lonCol, 25), width=1, style=line.style_dashed))
+                lbs.push(label.new(rightT, v2, "London " + (i2 == 0 ? "H " : "L ") + str.tostring(v2, "#,###"), xloc=xloc.bar_time, style=label.style_none, textcolor=color.new(lonCol, 10), size=size.tiny, textalign=text.align_right))
     if showRx and rxShowRisk and not na(rxLastBar) and not na(rxLastPx) and bar_index - rxLastBar <= 60
         float rxSt = nz(rxLastStop, rxLastPx - rxLastDir * rxStop * sc)
         float rxTg = rxLastPx + rxLastDir * rxTgt * sc
@@ -942,7 +995,7 @@ if barstate.islast
             string xTxt = fadeLbl == "Strength % + price" ? str.tostring(math.round(rel * 100)) + "%  " + str.tostring(p, "#,###") + xTag : fmtG(g) + "  " + str.tostring(p, "#,###.##") + xTag
             drawZone(p, math.max(0.5, extraHs * (0.4 + 0.6 * rel)), xCol, xTxt, rel, false, rel >= 0.999, share)
             if fadeLine
-                lns.push(line.new(leftT, p, rightT, p, xloc=xloc.bar_time, color=color.new(xCol, 70 - math.round(55 * rel)), width=1, style=line.style_solid))
+                lns.push(line.new(leftT, p, rightT, p, xloc=xloc.bar_time, color=color.new(xCol, math.min(100, 70 - math.round(55 * rel) + dimAdd)), width=1, style=line.style_solid))
 
     for [i, p] in kp
         float g   = kg.get(i)
@@ -1005,7 +1058,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 17, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 18, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -1084,6 +1137,9 @@ if showTbl and barstate.islast
     else
         tbl.cell(0, 15, "")
         tbl.cell(1, 15, "")
+    string sName = sessId == 3 ? "NEW YORK" : sessId == 2 ? "LONDON" : sessId == 1 ? "ASIA" : "CLOSE"
+    cellL(17, "Session")
+    cellR(17, sName + (sessId == 3 ? " · GEX levels in play" : " · GEX levels not in play") + (ovAsia ? " · Asia " + str.tostring(aLo, "#,###") + "–" + str.tostring(aHi, "#,###") : "") + (ovLon ? " · Ldn " + str.tostring(lLo, "#,###") + "–" + str.tostring(lHi, "#,###") : ""), sessId == 3 ? color.white : color.new(color.white, 35))
     cellL(16, "Signal")
     cellR(16, not showRx ? "off" : rxLast == "" ? "none yet" : rxLast + " · " + str.tostring(bar_index - rxLastBar) + " bars ago", rxLast == "" ? color.new(color.white, 40) : str.startswith(rxLast, "▲") ? rxBuyCol : rxSellCol)
     if showFlow and gridOK and inGrid
