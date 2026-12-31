@@ -1,5 +1,5 @@
 //@version=6
-indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=300, max_lines_count=200, max_labels_count=200)
+indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=300, max_lines_count=200, max_labels_count=200, max_bars_back=2000)
 
 // ═════════════ AUTO LEVELS (written by the pp-gex bot, do not edit by hand) ═════════════
 {{AUTO_BLOCK}}
@@ -117,6 +117,15 @@ oteTol    = input.float(15.0, "GEX confluence distance (NQ pts)", minval=0, grou
 oteTgt    = input.bool(true, "Show targets (−27% / −62%)", group=grpOte, tooltip="Extensions beyond the leg end: where price often goes after the pullback holds.")
 oteBuyCol = input.color(#22D3A0, "OTE buy color", group=grpOte)
 oteSellCol = input.color(#F472B6, "OTE sell color", group=grpOte)
+
+// ═════════════ ⑥ ROLE FLIP ═════════════
+grpRole   = "⑥ Role flip (support / resistance)"
+showRole  = input.bool(true, "Color levels by role + flip tags", group=grpRole, tooltip="A level under price is SUPPORT [S], a level over price is RESISTANCE [R]. When price closes through a level (past the buffer) after the levels loaded, the level is FLIPPED and keeps its new role until price closes back through. RETEST shows when price comes back to a flipped level. ×N = how many times price touched it since the levels loaded. The ⊕/⊖ gamma sign stays in the label. Turn off to color by gamma sign instead.")
+roleBuf   = input.float(5.0, "Flip buffer (NQ pts)", minval=0, group=grpRole, tooltip="A close must be this far past a level to count as a flip, so wicks and small pokes don't flip it.")
+roleTouch = input.float(4.0, "Touch distance (NQ pts)", minval=0, group=grpRole, tooltip="A bar counts as touching a level if its range reaches within this many points.")
+roleRetest = input.float(10.0, "Retest distance (NQ pts)", minval=0, group=grpRole)
+supCol    = input.color(#4ADE80, "Support color", group=grpRole)
+resCol    = input.color(#FF5A4F, "Resistance color", group=grpRole)
 
 // ═════════════ LOCKED CONVERSION (measured on 1-minute bars) ═════════════
 ratioCalc() =>
@@ -370,6 +379,36 @@ alertcondition(oteInZone and not oteInZone[1], "Price entered OTE zone", "PP GEX
 string oteTxt = ""
 color  oteCol = color.gray
 
+// ═════════════ ⑥ ROLE FLIP: which side of each level price has been on since the levels loaded ═════════════
+string flipTxt = ""
+int    flipN   = 0
+roleCalc(float p, int nB, float tol, float buf) =>
+    int s0 = 0
+    int sC = 0
+    int tch = 0
+    bool prevT = false
+    if nB > 0
+        for i = nB - 1 to 0
+            float c = close[i]
+            if c > p + buf
+                sC := 1
+            else if c < p - buf
+                sC := -1
+            if s0 == 0 and sC != 0
+                s0 := sC
+            bool t = low[i] <= p + tol and high[i] >= p - tol
+            if t and not prevT
+                tch += 1
+            prevT := t
+    [s0, sC, tch]
+roleStyle(color base, int s0, int sC, int tch, float p) =>
+    int side = sC != 0 ? sC : (close >= p ? 1 : -1)
+    bool fl = s0 != 0 and sC != 0 and sC != s0
+    bool rt = fl and math.abs(close - p) <= roleRetest * sc
+    color col = showRole ? (side > 0 ? supCol : resCol) : base
+    string tag = showRole ? " [" + (side > 0 ? "S" : "R") + (fl ? "·FLIPPED" : "") + (rt ? "·RETEST" : "") + "]" + (tch >= 2 ? " ×" + str.tostring(tch) : "") : ""
+    [col, tag, fl, rt, side]
+
 // ═════════════ DRAW ZONES ═════════════
 if barstate.islast
     for b in bxs
@@ -381,6 +420,11 @@ if barstate.islast
     for lb in lbs
         lb.delete()
     lbs.clear()
+
+    int nRole = 0
+    if showRole
+        while nRole < 1900 and nRole < bar_index and time[nRole] >= leftT
+            nRole += 1
 
     // expected move (drawn first, widest box)
     if showEM and not na(emNQ)
@@ -515,7 +559,12 @@ if barstate.islast
         if not covered
             color c = g >= 0 ? posCol : negCol
             float share = na(en.get(i)) or g == 0 ? na : en.get(i) / g
-            drawZone(p, math.max(0.5, extraHs * (0.4 + 0.6 * rel)), c, fmtG(g) + "  " + str.tostring(p, "#,###.##"), rel, false, rel >= 0.999, share)
+            [xs0, xsC, xTch] = roleCalc(p, nRole, roleTouch * sc, roleBuf * sc)
+            [xCol, xTag, xFl, xRt, xSide] = roleStyle(c, xs0, xsC, xTch, p)
+            if showRole and xFl and flipN < 3
+                flipTxt += (flipN > 0 ? " · " : "") + str.tostring(p, "#,###") + (xSide > 0 ? " ↑SUP" : " ↓RES") + (xRt ? " RETEST" : "")
+                flipN += 1
+            drawZone(p, math.max(0.5, extraHs * (0.4 + 0.6 * rel)), xCol, fmtG(g) + "  " + str.tostring(p, "#,###.##") + xTag, rel, false, rel >= 0.999, share)
 
     for [i, p] in kp
         float g   = kg.get(i)
@@ -523,11 +572,16 @@ if barstate.islast
         float share = na(g) or na(kd.get(i)) or g == 0 ? na : kd.get(i) / g
         float zh  = keyHs * (0.7 + 0.6 * rel)
         string fTag = kf.get(i)
-        drawZone(p, zh, kc.get(i), (fTag != "" ? "◆" + fTag + " · " : "") + kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##"), rel, showMid, rel >= 0.999, share)
+        [ks0, ksC, kTch] = roleCalc(p, nRole, roleTouch * sc, roleBuf * sc)
+        [kCol, kTag, kFl, kRt, kSide] = roleStyle(kc.get(i), ks0, ksC, kTch, p)
+        if showRole and kFl and flipN < 3
+            flipTxt += (flipN > 0 ? " · " : "") + str.tostring(p, "#,###") + (kSide > 0 ? " ↑SUP" : " ↓RES") + (kRt ? " RETEST" : "")
+            flipN += 1
+        drawZone(p, zh, kCol, (fTag != "" ? "◆" + fTag + " · " : "") + kn.get(i) + (na(g) ? "" : "  " + fmtG(g)) + "  " + str.tostring(p, "#,###.##") + kTag, rel, showMid, rel >= 0.999, share)
         string kName = kn.get(i)
         if wallExt != "Normal" and (str.contains(kName, "WALL") or str.contains(kName, "FLIP"))
             int wEnd = rightT + padBars * 4 * barMs
-            color wc = kc.get(i)
+            color wc = kCol
             bxs.push(box.new(rightT, p + zh / 2, wEnd, p - zh / 2, xloc=xloc.bar_time, extend=wallExt == "Full chart" ? extend.right : extend.none, border_color=color.new(wc, 35), border_width=1, border_style=line.style_dashed, bgcolor=color.new(wc, 85)))
             lns.push(line.new(rightT, p, wEnd, p, xloc=xloc.bar_time, extend=wallExt == "Full chart" ? extend.right : extend.none, color=color.new(wc, 30), width=1, style=line.style_dotted))
         if fTag != ""
@@ -573,7 +627,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 15, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 16, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -646,6 +700,12 @@ if showTbl and barstate.islast
     else
         tbl.cell(0, 14, "")
         tbl.cell(1, 14, "")
+    if showRole
+        cellL(15, "Flips")
+        cellR(15, flipTxt == "" ? "none yet" : flipTxt, flipTxt == "" ? color.new(color.white, 40) : color.white)
+    else
+        tbl.cell(0, 15, "")
+        tbl.cell(1, 15, "")
     if showFlow and gridOK and inGrid
         cellL(8, "Charm")
         cellR(8, na(charmNow) ? "expired" : (charmNow >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(charmNow) + "/day now" + (na(charmLeft) ? "" : " · " + fmtUsd(charmLeft) + " to close") + (isZ and cMagnet > 0 ? " · magnet " + str.tostring(conv(cMagnet), "#,###") : ""), na(charmNow) or charmNow >= 0 ? posCol : negCol)
