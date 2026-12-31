@@ -318,6 +318,7 @@ oteMin    = input.float(60.0, "Min leg size (NQ pts)", minval=5, group=grpOte, t
 oteLoR    = input.float(0.62, "Zone start (retracement)", minval=0.3, maxval=0.9, step=0.01, group=grpOte)
 oteHiR    = input.float(0.79, "Zone end (retracement)", minval=0.4, maxval=0.95, step=0.01, group=grpOte)
 oteTol    = input.float(15.0, "GEX confluence distance (NQ pts)", minval=0, group=grpOte, tooltip="A GEX level counts as confluence if it is inside the zone or within this many points of it.")
+oteKeep   = input.bool(true, "Keep earlier zone on chart (faded)", group=grpOte, tooltip="After a leg plays out or price leaves the zone, the box stays up in a faded style until a newer one replaces it (the previous leg is kept too).")
 oteTgt    = input.bool(true, "Show targets (−27% / −62%)", group=grpOte, tooltip="Extensions beyond the leg end: where price often goes after the pullback holds.")
 oteBuyCol = input.color(#22D3A0, "OTE buy color", group=grpOte)
 oteSellCol = input.color(#F472B6, "OTE sell color", group=grpOte)
@@ -637,6 +638,26 @@ oteRng  = oteDir == 0 ? na : math.abs(oteE - oteS)
 oteZ1   = oteDir == 0 ? na : oteE - oteDir * oteLoR * oteRng
 oteZ2   = oteDir == 0 ? na : oteE - oteDir * oteHiR * oteRng
 oteMid  = oteDir == 0 ? na : oteE - oteDir * 0.705 * oteRng
+// remember the latest leg and the one before it, so a played-out zone can stay up (faded)
+var int   kDir = 0
+var float kS = na
+var float kE = na
+var int   kEt = na
+var int   pDir = 0
+var float pS = na
+var float pE = na
+var int   pEt = na
+if oteDir != 0
+    if oteDir != kDir or oteS != kS
+        if kDir != 0
+            pDir := kDir
+            pS := kS
+            pE := kE
+            pEt := kEt
+        kDir := oteDir
+        kS := oteS
+    kE := oteE
+    kEt := oteEt
 oteInZone = oteDir != 0 and close >= math.min(oteZ1, oteZ2) and close <= math.max(oteZ1, oteZ2)
 alertcondition(oteInZone and not oteInZone[1], "Price entered OTE zone", "PP GEX: price entered the OTE zone")
 string oteTxt = ""
@@ -1055,6 +1076,19 @@ if barstate.islast
         string rg = na(flipPx) ? "" : (oteDir > 0) == aboveFlip ? " · with regime" : " · vs regime"
         oteTxt := (oteDir > 0 ? "BUY " : "SELL ") + str.tostring(zB, "#,###") + "–" + str.tostring(zT, "#,###") + " · " + stat + (hasCf ? " · ★ " + cf : " · no GEX") + rg
         oteCol := hasCf ? oc : color.new(oc, 25)
+    // faded ghosts: the previous leg's zone, and the current one once price has left it or the leg is gone
+    if showOte and oteKeep
+        for g = 0 to 1
+            int gd = g == 0 ? pDir : (oteDir == 0 ? kDir : 0)
+            float gs = g == 0 ? pS : kS
+            float ge = g == 0 ? pE : kE
+            int gt = g == 0 ? pEt : kEt
+            if gd != 0 and not na(gs) and not na(ge) and not na(gt)
+                float gr = math.abs(ge - gs)
+                float gz1 = ge - gd * oteLoR * gr
+                float gz2 = ge - gd * oteHiR * gr
+                color gc = gd > 0 ? oteBuyCol : oteSellCol
+                bxs.push(box.new(gt, math.max(gz1, gz2), rightT, math.min(gz1, gz2), xloc=xloc.bar_time, border_color=color.new(gc, 70), border_width=1, bgcolor=color.new(gc, 93), text="OTE " + (gd > 0 ? "BUY" : "SELL") + " · earlier", text_color=color.new(gc, 45), text_size=size.tiny, text_halign=text.align_left, text_valign=text.align_top, text_font_family=font.family_monospace))
 
 // ═════════════ REGIME ═════════════
 distFlip = close - flipPx
