@@ -343,6 +343,8 @@ rxTop     = input.int(6, "Top strikes watched", minval=0, maxval=12, group=grpRx
 rxRthOnly = input.bool(true, "Regular hours only (9:30–16:00 ET)", group=grpRx)
 rxBuyCol  = input.color(#22D3A0, "Buy signal color", group=grpRx)
 rxSellCol = input.color(#F472B6, "Sell signal color", group=grpRx)
+fadeLine  = input.bool(true, "Thin line on every faded zone", group=grpFx, tooltip="A 1-pixel line at the exact price of each smaller strike. Darker line = bigger strike. Colored by role: green = support (under price), red = resistance (over price).")
+fadeLbl   = input.string("Strength % + price", "Faded zone label", options=["Strength % + price", "Full (gamma $ + price)"], group=grpFx, tooltip="Strength % = size of the strike vs the biggest strike of the day (100% = biggest). Keeps the chart clean. Full shows the gamma dollars.")
 show15    = input.bool(true, "1.5σ lines (expected move)", group=grpFx, tooltip="Dotted lines at 1.5× the expected move. Price used more than the ±1σ box on 5 of 8 days (Dec 18–30), so this shows where the stretched days tend to go.")
 
 // ═════════════ LOCKED CONVERSION (measured on 1-minute bars) ═════════════
@@ -871,7 +873,10 @@ if barstate.islast
             if showRole and xFl and flipN < 3
                 flipTxt += (flipN > 0 ? " · " : "") + str.tostring(p, "#,###") + (xSide > 0 ? " ↑SUP" : " ↓RES") + (xRt ? " RETEST" : "")
                 flipN += 1
-            drawZone(p, math.max(0.5, extraHs * (0.4 + 0.6 * rel)), xCol, fmtG(g) + "  " + str.tostring(p, "#,###.##") + xTag, rel, false, rel >= 0.999, share)
+            string xTxt = fadeLbl == "Strength % + price" ? str.tostring(math.round(rel * 100)) + "%  " + str.tostring(p, "#,###") + xTag : fmtG(g) + "  " + str.tostring(p, "#,###.##") + xTag
+            drawZone(p, math.max(0.5, extraHs * (0.4 + 0.6 * rel)), xCol, xTxt, rel, false, rel >= 0.999, share)
+            if fadeLine
+                lns.push(line.new(leftT, p, rightT, p, xloc=xloc.bar_time, color=color.new(xCol, 70 - math.round(55 * rel)), width=1, style=line.style_solid))
 
     for [i, p] in kp
         float g   = kg.get(i)
