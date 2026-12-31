@@ -212,7 +212,7 @@ GC_OK        = true
 grpLv     = "① Levels"
 useAuto   = input.bool(true, "Use auto levels (updated by bot)", group=grpLv)
 assetIn   = input.string("Auto (from chart)", "Market", options=["Auto (from chart)", "NQ · NDX+QQQ", "ES · SPX+SPY", "Gold · GLD"], group=grpLv, tooltip="Auto picks the levels from the chart: NQ/MNQ → NDX+QQQ, ES/MES → SPX+SPY, GC/MGC/XAUUSD → GLD.")
-expMode   = input.string("All (30 days)", "Expirations", options=["0DTE (nearest)", "Swing (ex-0DTE, 30 days)", "All (30 days)"], group=grpLv, tooltip="0DTE = nearest expiry only: intraday pins and rejections (after 4 PM this is the next day's expiry).\nSwing = everything except the nearest expiry, out to 30 days: the bigger structure underneath.\nAll = both together.")
+expMode   = input.string("0DTE (nearest)", "Expirations", options=["0DTE (nearest)", "Swing (ex-0DTE, 30 days)", "All (30 days)"], group=grpLv, tooltip="0DTE = nearest expiry only: intraday pins and rejections (after 4 PM this is the next day's expiry).\nSwing = everything except the nearest expiry, out to 30 days: the bigger structure underneath.\nAll = both together.\n\nDec 18–30 test: 0DTE levels held up better than All, so 0DTE is the default for entries.")
 mCallWall = input.float(0.0, "Manual Call Wall", group=grpLv)
 mPutWall  = input.float(0.0, "Manual Put Wall", group=grpLv)
 mFlip     = input.float(0.0, "Manual Gamma Flip", group=grpLv)
@@ -263,6 +263,7 @@ srcOver  = input.symbol("", "Override levels source (blank = auto)", group=grpSr
 srcTicker = srcOver != "" ? srcOver : isES ? "SP:SPX" : isGC ? "AMEX:GLD" : "NASDAQ:NDX"
 convMode  = input.string("Lock at prev RTH close", "Convert", options=["Lock at prev RTH close", "Lock at RTH open", "Manual offset (pts)", "Same as chart"], group=grpSrc, tooltip="Locked = the NQ/NDX gap is frozen at the 4 PM close so zones never move overnight. A new lock is taken automatically after each close, including after a contract roll.")
 manualOff = input.float(0.0, "Manual offset (pts)", group=grpSrc)
+nudge     = input.float(0.0, "Level nudge (pts, all modes)", group=grpSrc, tooltip="Slides every level up (+) or down (-) after conversion. Use it if the Basis row shows a different ratio than your own wall reading (the NDX→NQ ratio drifts 0.8–1.4% between days, which can be 30+ points).")
 
 // ═════════════ ③ STYLE ═════════════
 grpSty    = "③ Style"
@@ -330,6 +331,20 @@ roleRetest = input.float(10.0, "Retest distance (NQ pts)", minval=0, group=grpRo
 supCol    = input.color(#4ADE80, "Support color", group=grpRole)
 resCol    = input.color(#FF5A4F, "Resistance color", group=grpRole)
 
+// ═════════════ ⑦ REACTION SIGNALS ═════════════
+grpRx     = "⑦ Reaction signals"
+showRx    = input.bool(true, "Reaction signals (sweep / retest arrows)", group=grpRx, tooltip="Trade the reaction, not the touch. Dec 18–30 test: break-and-retest at key levels worked best; sweep-and-reclaim was no better than random levels, so treat sweeps as secondary.\n▲/▼ RETEST = price closed through a level, came back to it within the window, and held. ▲/▼ SWEEP = a wick poked past a level and the bar closed back on the original side. Signals print on the bar close, never repaint.")
+rxRetestOn = input.bool(true, "Break + retest", group=grpRx)
+rxSweepOn = input.bool(true, "Sweep + reclaim", group=grpRx)
+rxTouch   = input.float(3.0, "Sweep poke (NQ pts)", minval=0.5, group=grpRx)
+rxBuf     = input.float(5.0, "Break buffer (NQ pts)", minval=1, group=grpRx)
+rxWin     = input.int(12, "Retest window (bars)", minval=2, maxval=60, group=grpRx)
+rxTop     = input.int(6, "Top strikes watched", minval=0, maxval=12, group=grpRx, tooltip="Plus call wall, put wall, flip and the expected-move edges, which are always watched.")
+rxRthOnly = input.bool(true, "Regular hours only (9:30–16:00 ET)", group=grpRx)
+rxBuyCol  = input.color(#22D3A0, "Buy signal color", group=grpRx)
+rxSellCol = input.color(#F472B6, "Sell signal color", group=grpRx)
+show15    = input.bool(true, "1.5σ lines (expected move)", group=grpFx, tooltip="Dotted lines at 1.5× the expected move. Price used more than the ±1σ box on 5 of 8 days (Dec 18–30), so this shows where the stretched days tend to go.")
+
 // ═════════════ LOCKED CONVERSION (measured on 1-minute bars) ═════════════
 ratioCalc() =>
     float s  = request.security(srcTicker, timeframe.period, close)
@@ -353,9 +368,9 @@ ratioCalc() =>
 [liveRat, lockRat, lockTime, anchorPx] = request.security(syminfo.tickerid, "1", ratioCalc())
 useRat = nz(lockRat, liveRat)
 conv(float x) =>
-    convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x + manualOff : x * useRat
+    (convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x + manualOff : x * useRat) + nudge
 unconv(float x) =>
-    convMode == "Same as chart" ? x : convMode == "Manual offset (pts)" ? x - manualOff : x / useRat
+    convMode == "Same as chart" ? x - nudge : convMode == "Manual offset (pts)" ? x - nudge - manualOff : (x - nudge) / useRat
 
 // ═════════════ LIVE DEALER FLOW (charm + vanna at the live price, clock and IV) ═════════════
 GN = 17
@@ -612,6 +627,91 @@ roleStyle(color base, int s0, int sC, int tch, float p) =>
     string tag = showRole ? " [" + (side > 0 ? "S" : "R") + (fl ? "·FLIPPED" : "") + (rt ? "·RETEST" : "") + "]" + (tch >= 2 ? " ×" + str.tostring(tch) : "") : ""
     [col, tag, fl, rt, side]
 
+// ═════════════ ⑦ REACTION SIGNALS (bar-close, no repaint) ═════════════
+var int[] rxIdx = na
+if na(rxIdx)
+    float[] rxAb = array.new<float>()
+    for g in eg
+        rxAb.push(math.abs(g))
+    rxIdx := rxAb.sort_indices(order.descending)
+var int[] rxDir = array.new_int(20, 0)
+var int[] rxBar = array.new_int(20, 0)
+var string rxLast = ""
+var int rxLastBar = na
+bool rxBuyRT = false
+bool rxSellRT = false
+bool rxBuySW = false
+bool rxSellSW = false
+if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth)
+    float[] rxP = array.new<float>()
+    string[] rxN = array.new<string>()
+    rxP.push(flipPx)
+    rxN.push("Flip")
+    rxP.push(callWall > 0 ? conv(callWall) : na)
+    rxN.push("Call wall")
+    rxP.push(putWall > 0 ? conv(putWall) : na)
+    rxN.push("Put wall")
+    rxP.push(not na(emNQ) ? emMid + emNQ : na)
+    rxN.push("EM top")
+    rxP.push(not na(emNQ) ? emMid - emNQ : na)
+    rxN.push("EM bottom")
+    for t = 0 to rxTop - 1
+        if rxTop > 0 and t < rxIdx.size()
+            rxP.push(conv(es.get(rxIdx.get(t))))
+            rxN.push("Strike")
+    float tch = rxTouch * sc
+    float bf = rxBuf * sc
+    for k = 0 to math.min(rxP.size(), 20) - 1
+        float p = rxP.get(k)
+        if not na(p)
+            int d0 = rxDir.get(k)
+            int b0 = rxBar.get(k)
+            // break + retest
+            if d0 != 0 and bar_index - b0 > rxWin
+                d0 := 0
+            if d0 == 1 and bar_index > b0
+                if low <= p + 4 * sc and close > p
+                    if rxRetestOn
+                        rxBuyRT := true
+                        rxLast := "▲ RETEST " + rxN.get(k) + " " + str.tostring(p, "#,###")
+                        rxLastBar := bar_index
+                    d0 := 0
+                else if close < p - bf
+                    d0 := 0
+            else if d0 == -1 and bar_index > b0
+                if high >= p - 4 * sc and close < p
+                    if rxRetestOn
+                        rxSellRT := true
+                        rxLast := "▼ RETEST " + rxN.get(k) + " " + str.tostring(p, "#,###")
+                        rxLastBar := bar_index
+                    d0 := 0
+                else if close > p + bf
+                    d0 := 0
+            if close > p + bf and close[1] <= p + bf
+                d0 := 1
+                b0 := bar_index
+            else if close < p - bf and close[1] >= p - bf
+                d0 := -1
+                b0 := bar_index
+            rxDir.set(k, d0)
+            rxBar.set(k, b0)
+            // sweep + reclaim
+            if rxSweepOn
+                if high >= p + tch and close < p - sc and close[1] < p + tch
+                    rxSellSW := true
+                    rxLast := "▼ SWEEP " + rxN.get(k) + " " + str.tostring(p, "#,###")
+                    rxLastBar := bar_index
+                else if low <= p - tch and close > p + sc and close[1] > p - tch
+                    rxBuySW := true
+                    rxLast := "▲ SWEEP " + rxN.get(k) + " " + str.tostring(p, "#,###")
+                    rxLastBar := bar_index
+plotshape(showRx and rxBuyRT, "Retest buy", shape.triangleup, location.belowbar, color=rxBuyCol, size=size.small, text="RT", textcolor=rxBuyCol)
+plotshape(showRx and rxSellRT, "Retest sell", shape.triangledown, location.abovebar, color=rxSellCol, size=size.small, text="RT", textcolor=rxSellCol)
+plotshape(showRx and rxBuySW and not rxBuyRT, "Sweep buy", shape.diamond, location.belowbar, color=color.new(rxBuyCol, 30), size=size.tiny, text="SW", textcolor=rxBuyCol)
+plotshape(showRx and rxSellSW and not rxSellRT, "Sweep sell", shape.diamond, location.abovebar, color=color.new(rxSellCol, 30), size=size.tiny, text="SW", textcolor=rxSellCol)
+alertcondition(rxBuyRT or rxBuySW, "Reaction BUY signal", "PP GEX: buy reaction at a key level (retest or sweep)")
+alertcondition(rxSellRT or rxSellSW, "Reaction SELL signal", "PP GEX: sell reaction at a key level (retest or sweep)")
+
 // ═════════════ DRAW ZONES ═════════════
 if barstate.islast
     for b in bxs
@@ -632,6 +732,10 @@ if barstate.islast
     // expected move (drawn first, widest box)
     if showEM and not na(emNQ)
         bxs.push(box.new(dayT, emMid + emNQ, rightT, emMid - emNQ, xloc=xloc.bar_time, border_color=color.new(emCol, 25), border_width=1, border_style=line.style_dashed, bgcolor=color.new(emCol, 97), text="EXPECTED MOVE ±" + str.tostring(emNQ, "#") + " (1σ)  " + str.tostring(emMid + emNQ, "#,###") + " / " + str.tostring(emMid - emNQ, "#,###"), text_color=color.new(emCol, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top, text_font_family=font.family_monospace))
+    if showEM and show15 and not na(emNQ)
+        for e15 in array.from(emMid + 1.5 * emNQ, emMid - 1.5 * emNQ)
+            lns.push(line.new(dayT, e15, rightT, e15, xloc=xloc.bar_time, color=color.new(emCol, 45), width=1, style=line.style_dotted))
+            lbs.push(label.new(rightT, e15, "1.5σ " + str.tostring(e15, "#,###"), xloc=xloc.bar_time, style=label.style_none, textcolor=color.new(emCol, 30), size=size.tiny, textalign=text.align_right))
     // ghosts: where the previous levels were, up to the candle the new ones arrived
     if showGhost and leftT > dayT
         for [gi, gv] in array.from(prevCW, prevPW, prevFlip)
@@ -830,7 +934,7 @@ bgcolor(showBg and not na(flipPx) and time >= leftT and not atFlip ? color.new(r
 
 // ═════════════ DASHBOARD ═════════════
 pos = tblPos == "Top right" ? position.top_right : tblPos == "Bottom right" ? position.bottom_right : tblPos == "Top left" ? position.top_left : position.bottom_left
-var table tbl = table.new(pos, 2, 16, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table tbl = table.new(pos, 2, 17, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 cellL(int r, string t) =>
     tbl.cell(0, r, t, text_color=color.new(color.white, 30), text_size=tSz, text_font_family=font.family_monospace, text_halign=text.align_left)
 cellR(int r, string t, color c) =>
@@ -849,7 +953,7 @@ if showTbl and barstate.islast
     cellL(3, "To flip")
     cellR(3, na(flipPx) ? "—" : (distFlip > 0 ? "+" : "") + str.tostring(distFlip, format.mintick) + " pts", regCol)
     cellL(4, "Basis")
-    cellR(4, (math.abs(useRat - 1) > 0.5 and convMode != "Same as chart" and convMode != "Manual offset (pts)" ? "×" + str.tostring(useRat, "#.####") : (basisPts >= 0 ? "+" : "") + str.tostring(basisPts, "#.#") + " pts") + (na(lockRat) ? " (live)" : " · locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York")), color.new(color.white, 10))
+    cellR(4, (convMode == "Lock at prev RTH close" or convMode == "Lock at RTH open" ? "×" + str.tostring(useRat, "#.#####") + " · " : "") + (basisPts >= 0 ? "+" : "") + str.tostring(basisPts, "#.#") + " pts" + (nudge != 0 ? " · nudge " + (nudge > 0 ? "+" : "") + str.tostring(nudge, "#.#") : "") + (na(lockRat) ? " (live)" : " · locked " + str.format_time(lockTime, "MMM d HH:mm", "America/New_York")), color.new(color.white, 10))
     cellL(6, "Exp move")
     float emKey = nz(nyUsed, emUsed)
     cellR(6, na(emNQ) ? "—" : "±" + str.tostring(emNQ, "#") + " · ON " + str.tostring(emUsed, "#") + "%" + (na(nyUsed) ? "" : " · NY " + str.tostring(nyUsed, "#") + "%"), na(emKey) ? emCol : emKey >= 100 ? negCol : emKey >= 75 ? batCol : emCol)
@@ -909,6 +1013,8 @@ if showTbl and barstate.islast
     else
         tbl.cell(0, 15, "")
         tbl.cell(1, 15, "")
+    cellL(16, "Signal")
+    cellR(16, not showRx ? "off" : rxLast == "" ? "none yet" : rxLast + " · " + str.tostring(bar_index - rxLastBar) + " bars ago", rxLast == "" ? color.new(color.white, 40) : str.startswith(rxLast, "▲") ? rxBuyCol : rxSellCol)
     if showFlow and gridOK and inGrid
         cellL(8, "Charm")
         cellR(8, na(charmNow) ? "expired" : (charmNow >= 0 ? "▲ buy " : "▼ sell ") + fmtUsd(charmNow) + "/day now" + (na(charmLeft) ? "" : " · " + fmtUsd(charmLeft) + " to close") + (isZ and cMagnet > 0 ? " · magnet " + str.tostring(conv(cMagnet), "#,###") : ""), na(charmNow) or charmNow >= 0 ? posCol : negCol)
