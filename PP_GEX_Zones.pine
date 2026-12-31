@@ -1,5 +1,5 @@
 //@version=6
-indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=300, max_lines_count=200, max_labels_count=200, max_bars_back=2000)
+indicator("PendingPayout GEX Zones", shorttitle="PP GEX", overlay=true, max_boxes_count=300, max_lines_count=200, max_labels_count=500, max_bars_back=2000)
 
 // ═════════════ AUTO LEVELS (written by the pp-gex bot, do not edit by hand) ═════════════
 AUTO_STAMP  = "2026-12-31 09:12 ET"
@@ -336,6 +336,7 @@ grpRx     = "⑦ Reaction signals"
 showRx    = input.bool(true, "Reaction signals (sweep / retest arrows)", group=grpRx, tooltip="Trade the reaction, not the touch. Dec 18–30 test: break-and-retest at key levels worked best; sweep-and-reclaim was no better than random levels, so treat sweeps as secondary.\n▲/▼ RETEST = price closed through a level, came back to it within the window, and held. ▲/▼ SWEEP = a wick poked past a level and the bar closed back on the original side. Signals print on the bar close, never repaint.")
 rxRetestOn = input.bool(true, "Break + retest", group=grpRx)
 rxSweepOn = input.bool(false, "Sweep + reclaim", group=grpRx)
+rxAonly   = input.bool(false, "A+ only (hide plain retests)", group=grpRx, tooltip="Show only retests where dealer hedging chases the same way.")
 rxTouch   = input.float(3.0, "Sweep poke (NQ pts)", minval=0.5, group=grpRx)
 rxBuf     = input.float(5.0, "Break buffer (NQ pts)", minval=1, group=grpRx)
 rxWin     = input.int(12, "Retest window (bars)", minval=2, maxval=60, group=grpRx)
@@ -807,12 +808,17 @@ if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth
                     rxLastT := time
                     rxLastStop := rxStopPx(p, 1, low)
                     rxLastEnt := close
-plotshape(showRx and rxBuyRT and not (rxAplus and rxChaseUp), "Retest buy", shape.triangleup, location.belowbar, color=rxBuyCol, size=size.small, text="RT", textcolor=rxBuyCol)
-plotshape(showRx and rxSellRT and not (rxAplus and rxChaseDn), "Retest sell", shape.triangledown, location.abovebar, color=rxSellCol, size=size.small, text="RT", textcolor=rxSellCol)
-plotshape(showRx and rxBuyRT and rxAplus and rxChaseUp, "A+ buy", shape.triangleup, location.belowbar, color=rxBuyCol, size=size.small, text="A+", textcolor=rxBuyCol)
-plotshape(showRx and rxSellRT and rxAplus and rxChaseDn, "A+ sell", shape.triangledown, location.abovebar, color=rxSellCol, size=size.small, text="A+", textcolor=rxSellCol)
-plotshape(showRx and rxBuySW and not rxBuyRT, "Sweep buy", shape.diamond, location.belowbar, color=color.new(rxBuyCol, 30), size=size.tiny, text="SW", textcolor=rxBuyCol)
-plotshape(showRx and rxSellSW and not rxSellRT, "Sweep sell", shape.diamond, location.abovebar, color=color.new(rxSellCol, 30), size=size.tiny, text="SW", textcolor=rxSellCol)
+// Signals drawn as the same dark pills as the zone labels
+var label[] rxSigLbs = array.new<label>()
+if showRx and (rxBuyRT or rxSellRT or rxBuySW or rxSellSW)
+    bool sIsBuy = rxBuyRT or rxBuySW
+    bool sIsRT = rxBuyRT or rxSellRT
+    bool sIsA = str.contains(rxLast, "A+")
+    if not (rxAonly and sIsRT and not sIsA)
+        string sTxt = str.replace_all(str.replace_all(rxLast, "RETEST ", "RT "), "SWEEP ", "SW ")
+        rxSigLbs.push(label.new(bar_index, sIsBuy ? low : high, sTxt, style=sIsBuy ? label.style_label_up : label.style_label_down, color=color.new(#05070d, 8), textcolor=sIsBuy ? rxBuyCol : rxSellCol, size=sIsA ? size.small : size.tiny, text_font_family=font.family_monospace))
+        if rxSigLbs.size() > 120
+            label.delete(rxSigLbs.shift())
 alertcondition(rxBuyRT or rxBuySW, "Reaction BUY signal", "PP GEX: buy reaction at a key level (retest or sweep)")
 alertcondition(rxSellRT or rxSellSW, "Reaction SELL signal", "PP GEX: sell reaction at a key level (retest or sweep)")
 
