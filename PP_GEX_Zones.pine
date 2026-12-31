@@ -343,6 +343,11 @@ rxTop     = input.int(6, "Top strikes watched", minval=0, maxval=12, group=grpRx
 rxRthOnly = input.bool(true, "Regular hours only (9:30–16:00 ET)", group=grpRx)
 rxBuyCol  = input.color(#22D3A0, "Buy signal color", group=grpRx)
 rxSellCol = input.color(#F472B6, "Sell signal color", group=grpRx)
+rxMinStr  = input.float(50.0, "Min strike strength for signals (%)", minval=0, maxval=100, group=grpRx, tooltip="Only strikes at least this big (as % of the day's biggest strike) fire signals. Walls, flip and expected-move edges always fire. Dec 18–30 test: only strong strikes (50%+) beat random prices; weak ones did not. Set 0 to watch every strike.")
+rxAplus   = input.bool(true, "A+ tag when dealers chase the same way", group=grpRx, tooltip="A retest arrow becomes A+ when the dealer hedge map says dealers would ADD to a move in the signal's direction (buy signal: dealers buy into rises; sell signal: dealers sell into falls). Untested filter: a tag, not a proven edge.")
+rxShowRisk = input.bool(true, "Stop / target lines on the latest signal", group=grpRx)
+rxStop    = input.float(15.0, "Stop beyond level (NQ pts)", minval=1, group=grpRx)
+rxTgt     = input.float(20.0, "Target from level (NQ pts)", minval=1, group=grpRx)
 fadeLine  = input.bool(true, "Thin line on every faded zone", group=grpFx, tooltip="A 1-pixel line at the exact price of each smaller strike. Darker line = bigger strike. Colored by role: green = support (under price), red = resistance (over price).")
 fadeLbl   = input.string("Strength % + price", "Faded zone label", options=["Strength % + price", "Full (gamma $ + price)"], group=grpFx, tooltip="Strength % = size of the strike vs the biggest strike of the day (100% = biggest). Keeps the chart clean. Full shows the gamma dollars.")
 show15    = input.bool(true, "1.5σ lines (expected move)", group=grpFx, tooltip="Dotted lines at 1.5× the expected move. Price used more than the ±1σ box on 5 of 8 days (Dec 18–30), so this shows where the stretched days tend to go.")
@@ -631,19 +636,34 @@ roleStyle(color base, int s0, int sC, int tch, float p) =>
 
 // ═════════════ ⑦ REACTION SIGNALS (bar-close, no repaint) ═════════════
 var int[] rxIdx = na
+var float rxMaxG = 0.0
 if na(rxIdx)
     float[] rxAb = array.new<float>()
     for g in eg
         rxAb.push(math.abs(g))
     rxIdx := rxAb.sort_indices(order.descending)
+    rxMaxG := rxAb.size() > 0 ? rxAb.max() : 0.0
 var int[] rxDir = array.new_int(20, 0)
 var int[] rxBar = array.new_int(20, 0)
 var string rxLast = ""
 var int rxLastBar = na
+var float rxLastPx = na
+var int rxLastDir = 0
+var int rxLastT = na
 bool rxBuyRT = false
 bool rxSellRT = false
 bool rxBuySW = false
 bool rxSellSW = false
+bool rxChaseUp = false
+bool rxChaseDn = false
+if gridOK and inGrid and hGrid.size() == GN
+    float rxH0 = hAt(gx)
+    float rxGU = (unconv(close + mapStep * sc) - gLo) / (gHi - gLo) * (GN - 1)
+    float rxGD = (unconv(close - mapStep * sc) - gLo) / (gHi - gLo) * (GN - 1)
+    if rxGU >= 0 and rxGU <= GN - 1
+        rxChaseUp := hAt(rxGU) - rxH0 > 0
+    if rxGD >= 0 and rxGD <= GN - 1
+        rxChaseDn := hAt(rxGD) - rxH0 < 0
 if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth)
     float[] rxP = array.new<float>()
     string[] rxN = array.new<string>()
@@ -659,8 +679,10 @@ if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth
     rxN.push("EM bottom")
     for t = 0 to rxTop - 1
         if rxTop > 0 and t < rxIdx.size()
-            rxP.push(conv(es.get(rxIdx.get(t))))
-            rxN.push("Strike")
+            int rxI = rxIdx.get(t)
+            if rxMaxG > 0 and math.abs(eg.get(rxI)) / rxMaxG * 100 >= rxMinStr
+                rxP.push(conv(es.get(rxI)))
+                rxN.push("Strike")
     float tch = rxTouch * sc
     float bf = rxBuf * sc
     for k = 0 to math.min(rxP.size(), 20) - 1
@@ -675,8 +697,11 @@ if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth
                 if low <= p + 4 * sc and close > p
                     if rxRetestOn
                         rxBuyRT := true
-                        rxLast := "▲ RETEST " + rxN.get(k) + " " + str.tostring(p, "#,###")
+                        rxLast := "▲ RETEST " + rxN.get(k) + " " + str.tostring(p, "#,###") + (rxAplus and rxChaseUp ? " A+" : "")
                         rxLastBar := bar_index
+                        rxLastPx := p
+                        rxLastDir := 1
+                        rxLastT := time
                     d0 := 0
                 else if close < p - bf
                     d0 := 0
@@ -684,8 +709,11 @@ if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth
                 if high >= p - 4 * sc and close < p
                     if rxRetestOn
                         rxSellRT := true
-                        rxLast := "▼ RETEST " + rxN.get(k) + " " + str.tostring(p, "#,###")
+                        rxLast := "▼ RETEST " + rxN.get(k) + " " + str.tostring(p, "#,###") + (rxAplus and rxChaseDn ? " A+" : "")
                         rxLastBar := bar_index
+                        rxLastPx := p
+                        rxLastDir := -1
+                        rxLastT := time
                     d0 := 0
                 else if close > p + bf
                     d0 := 0
@@ -703,12 +731,20 @@ if showRx and barstate.isconfirmed and time >= leftT and (not rxRthOnly or inRth
                     rxSellSW := true
                     rxLast := "▼ SWEEP " + rxN.get(k) + " " + str.tostring(p, "#,###")
                     rxLastBar := bar_index
+                    rxLastPx := p
+                    rxLastDir := -1
+                    rxLastT := time
                 else if low <= p - tch and close > p + sc and close[1] > p - tch
                     rxBuySW := true
                     rxLast := "▲ SWEEP " + rxN.get(k) + " " + str.tostring(p, "#,###")
                     rxLastBar := bar_index
-plotshape(showRx and rxBuyRT, "Retest buy", shape.triangleup, location.belowbar, color=rxBuyCol, size=size.small, text="RT", textcolor=rxBuyCol)
-plotshape(showRx and rxSellRT, "Retest sell", shape.triangledown, location.abovebar, color=rxSellCol, size=size.small, text="RT", textcolor=rxSellCol)
+                    rxLastPx := p
+                    rxLastDir := 1
+                    rxLastT := time
+plotshape(showRx and rxBuyRT and not (rxAplus and rxChaseUp), "Retest buy", shape.triangleup, location.belowbar, color=rxBuyCol, size=size.small, text="RT", textcolor=rxBuyCol)
+plotshape(showRx and rxSellRT and not (rxAplus and rxChaseDn), "Retest sell", shape.triangledown, location.abovebar, color=rxSellCol, size=size.small, text="RT", textcolor=rxSellCol)
+plotshape(showRx and rxBuyRT and rxAplus and rxChaseUp, "A+ buy", shape.triangleup, location.belowbar, color=rxBuyCol, size=size.large, text="A+", textcolor=rxBuyCol)
+plotshape(showRx and rxSellRT and rxAplus and rxChaseDn, "A+ sell", shape.triangledown, location.abovebar, color=rxSellCol, size=size.large, text="A+", textcolor=rxSellCol)
 plotshape(showRx and rxBuySW and not rxBuyRT, "Sweep buy", shape.diamond, location.belowbar, color=color.new(rxBuyCol, 30), size=size.tiny, text="SW", textcolor=rxBuyCol)
 plotshape(showRx and rxSellSW and not rxSellRT, "Sweep sell", shape.diamond, location.abovebar, color=color.new(rxSellCol, 30), size=size.tiny, text="SW", textcolor=rxSellCol)
 alertcondition(rxBuyRT or rxBuySW, "Reaction BUY signal", "PP GEX: buy reaction at a key level (retest or sweep)")
@@ -738,6 +774,14 @@ if barstate.islast
         for e15 in array.from(emMid + 1.5 * emNQ, emMid - 1.5 * emNQ)
             lns.push(line.new(dayT, e15, rightT, e15, xloc=xloc.bar_time, color=color.new(emCol, 45), width=1, style=line.style_dotted))
             lbs.push(label.new(rightT, e15, "1.5σ " + str.tostring(e15, "#,###"), xloc=xloc.bar_time, style=label.style_none, textcolor=color.new(emCol, 30), size=size.tiny, textalign=text.align_right))
+    if showRx and rxShowRisk and not na(rxLastBar) and not na(rxLastPx) and bar_index - rxLastBar <= 60
+        float rxSt = rxLastPx - rxLastDir * rxStop * sc
+        float rxTg = rxLastPx + rxLastDir * rxTgt * sc
+        color rxC = rxLastDir > 0 ? rxBuyCol : rxSellCol
+        lns.push(line.new(rxLastT, rxSt, rightT, rxSt, xloc=xloc.bar_time, color=color.new(color.red, 20), width=1, style=line.style_dashed))
+        lns.push(line.new(rxLastT, rxTg, rightT, rxTg, xloc=xloc.bar_time, color=color.new(rxC, 10), width=1, style=line.style_dashed))
+        lbs.push(label.new(rightT, rxSt, "STOP " + str.tostring(rxSt, "#,###"), xloc=xloc.bar_time, style=label.style_none, textcolor=color.new(color.red, 15), size=size.tiny, textalign=text.align_right))
+        lbs.push(label.new(rightT, rxTg, "TGT " + str.tostring(rxTg, "#,###"), xloc=xloc.bar_time, style=label.style_none, textcolor=color.new(rxC, 10), size=size.tiny, textalign=text.align_right))
     // ghosts: where the previous levels were, up to the candle the new ones arrived
     if showGhost and leftT > dayT
         for [gi, gv] in array.from(prevCW, prevPW, prevFlip)
