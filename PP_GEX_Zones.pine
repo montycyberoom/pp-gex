@@ -845,7 +845,7 @@ alertcondition(rxSellRT or rxSellSW, "Reaction SELL signal", "PP GEX: sell react
 
 // ═════════════ ⑨ SIGNAL SCORECARD (own box, off the main dashboard) ═════════════
 grpSc  = "⑨ Signal scorecard"
-showSc = input.bool(true, "Show scorecard box", group=grpSc, tooltip="Tracks every A+ retest, plain retest and OTE entry as a virtual trade: TP1 = 1R, TP2 = 2R (R = entry to stop). After TP1 the stop moves to entry. Counts today, this week and this month. Sweeps are not tracked.")
+showSc = input.bool(true, "Show scorecard box", group=grpSc, tooltip="Tracks every A+ retest, plain retest and OTE entry as a virtual trade: TP1 = 1R, TP2 = 2R (R = entry to stop). After TP1 the stop moves to entry. Counts today only; journal the week and month yourself. Sweeps are not tracked.")
 scPos  = input.string("Bottom left", "Position", options=["Top left", "Bottom left", "Top right", "Bottom right"], group=grpSc)
 scMax  = input.int(120, "Max bars per trade", minval=10, maxval=600, group=grpSc, tooltip="A trade that hits neither stop nor target in this many bars is closed (counted as TP1 if it already hit TP1, otherwise ignored).")
 scOte  = input.bool(true, "Track OTE entries", group=grpSc)
@@ -928,19 +928,17 @@ if showSc and barstate.isconfirmed
                     scBar.remove(scI)
                     scStg.remove(scI)
 scTblPos = scPos == "Top left" ? position.top_left : scPos == "Top right" ? position.top_right : scPos == "Bottom right" ? position.bottom_right : position.bottom_left
-var table scTbl = table.new(scTblPos, 4, 7, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
+var table scTbl = table.new(scTblPos, 2, 7, bgcolor=color.new(#0d1117, 10), frame_color=#30363d, frame_width=1, border_color=#30363d, border_width=1)
 if showSc and barstate.islast
     int scDS = timestamp(syminfo.timezone, year, month, dayofmonth, 0, 0, 0)
-    int scWS = scDS - ((dayofweek + 5) % 7) * 86400000
-    int scMS = timestamp(syminfo.timezone, year, month, 1, 0, 0, 0)
-    int[] scStart = array.from(scDS, scWS, scMS)
+    int[] scStart = array.from(scDS)
     int[] scNn = array.new<int>(9, 0)
     int[] scWw = array.new<int>(9, 0)
     int[] scT2n = array.new<int>(9, 0)
     for scJ = 0 to scCTm.size() - 1
         int scRs = scCRs.get(scJ)
         if scRs != 3
-            for scP = 0 to 2
+            for scP = 0 to 0
                 if scCTm.get(scJ) >= scStart.get(scP)
                     int scIx = scCKd.get(scJ) * 3 + scP
                     scNn.set(scIx, scNn.get(scIx) + 1)
@@ -948,18 +946,16 @@ if showSc and barstate.islast
                         scWw.set(scIx, scWw.get(scIx) + 1)
                     if scRs == 2
                         scT2n.set(scIx, scT2n.get(scIx) + 1)
-    table.clear(scTbl, 0, 0, 3, 6)
+    table.clear(scTbl, 0, 0, 1, 6)
     table.cell(scTbl, 0, 0, "PP SCORECARD", text_color=color.white, text_size=size.small, text_font_family=font.family_monospace, text_halign=text.align_left, bgcolor=color.new(#B45309, 0))
-    table.cell(scTbl, 1, 0, "", bgcolor=color.new(#B45309, 0))
-    table.cell(scTbl, 2, 0, "", bgcolor=color.new(#B45309, 0))
-    table.cell(scTbl, 3, 0, str.tostring(scDir.size()) + " open", text_color=color.white, text_size=size.tiny, text_font_family=font.family_monospace, text_halign=text.align_right, bgcolor=color.new(#B45309, 0))
-    string[] scHd = array.from("Setup", "Today", "Week", "Month")
-    for scC = 0 to 3
+    table.cell(scTbl, 1, 0, str.tostring(scDir.size()) + " open", text_color=color.white, text_size=size.tiny, text_font_family=font.family_monospace, text_halign=text.align_right, bgcolor=color.new(#B45309, 0))
+    string[] scHd = array.from("Setup", "Today")
+    for scC = 0 to 1
         table.cell(scTbl, scC, 1, scHd.get(scC), text_color=color.new(color.white, 40), text_size=size.tiny, text_font_family=font.family_monospace, text_halign=scC == 0 ? text.align_left : text.align_right)
     string[] scNm = array.from("A+ retest", "Retest", "OTE", "ALL")
     for scK = 0 to 3
         table.cell(scTbl, 0, scK + 2, scNm.get(scK), text_color=color.new(color.white, 15), text_size=size.tiny, text_font_family=font.family_monospace, text_halign=text.align_left)
-        for scP2 = 0 to 2
+        for scP2 = 0 to 0
             int cN = 0
             int cW = 0
             int cT = 0
@@ -977,7 +973,7 @@ if showSc and barstate.islast
             color cCol = cN == 0 ? color.new(color.white, 55) : cPct >= 60 ? #22D3A0 : cPct >= 45 ? #FBBF24 : #F472B6
             table.cell(scTbl, scP2 + 1, scK + 2, cTxt, text_color=cCol, text_size=size.tiny, text_font_family=font.family_monospace, text_halign=text.align_right)
     table.cell(scTbl, 0, 6, "TP1 = 1R · TP2 = 2R · BE after TP1", text_color=color.new(color.white, 60), text_size=size.tiny, text_font_family=font.family_monospace, text_halign=text.align_left)
-    table.merge_cells(scTbl, 0, 6, 3, 6)
+    table.merge_cells(scTbl, 0, 6, 1, 6)
 
 // ═════════════ DRAW ZONES ═════════════
 if barstate.islast
